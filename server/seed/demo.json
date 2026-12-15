@@ -1,0 +1,559 @@
+{
+  "surveys": [
+    {
+      "id": "survey_cx_onboarding_2026",
+      "name": "Customer Experience & Onboarding 2026",
+      "description": "Quarterly enterprise onboarding effectiveness and customer support pulse tracking across global accounts.",
+      "createdAt": "2026-11-27T16:47:08.739Z"
+    },
+    {
+      "id": "survey_employee_work_experience",
+      "name": "Employee Work Experience & Satisfaction",
+      "description": "Share your experiences, opinions, and suggestions about your workplace. Please provide detailed answers to each question.",
+      "createdAt": "2026-12-08T16:47:08.739Z"
+    }
+  ],
+  "forms": [
+    {
+      "id": "form_product_onboarding",
+      "surveyId": "survey_cx_onboarding_2026",
+      "title": "Product Onboarding Feedback",
+      "description": "Help us optimize your first 30 days on the platform by sharing your setup and training experience.",
+      "createdAt": "2026-11-28T16:47:08.739Z",
+      "fields": [
+        {
+          "id": "company_size",
+          "label": "Company Size",
+          "type": "select",
+          "required": true,
+          "options": [
+            "1-50",
+            "51-250",
+            "251-1000",
+            "1000+"
+          ]
+        },
+        {
+          "id": "onboarding_rating",
+          "label": "Overall Onboarding Rating",
+          "type": "rating",
+          "required": true
+        },
+        {
+          "id": "setup_clarity",
+          "label": "Setup Documentation Clarity",
+          "type": "radio",
+          "required": true,
+          "options": [
+            "Very Clear",
+            "Mostly Clear",
+            "Needs Improvement",
+            "Confusing"
+          ]
+        },
+        {
+          "id": "time_to_value",
+          "label": "Days to First Live Workflow",
+          "type": "number",
+          "required": true,
+          "placeholder": "e.g., 7"
+        },
+        {
+          "id": "key_features",
+          "label": "Most Valuable Features",
+          "type": "checkbox",
+          "required": false,
+          "options": [
+            "SSO & Security",
+            "API Integrations",
+            "Custom Dashboards",
+            "Role Permissions",
+            "Automated Alerts"
+          ]
+        },
+        {
+          "id": "feedback_notes",
+          "label": "Key Friction Points or Suggestions",
+          "type": "textarea",
+          "required": false,
+          "placeholder": "Share details..."
+        }
+      ]
+    },
+    {
+      "id": "form_support_pulse",
+      "surveyId": "survey_cx_onboarding_2026",
+      "title": "Customer Support Pulse",
+      "description": "Rate your most recent interaction with our technical support engineering team.",
+      "createdAt": "2026-12-01T16:47:08.739Z",
+      "fields": [
+        {
+          "id": "support_channel",
+          "label": "Support Channel Used",
+          "type": "select",
+          "required": true,
+          "options": [
+            "Live Chat",
+            "Email Ticket",
+            "Dedicated Slack",
+            "Phone Escalation"
+          ]
+        },
+        {
+          "id": "csat_score",
+          "label": "Resolution Satisfaction",
+          "type": "rating",
+          "required": true
+        },
+        {
+          "id": "first_contact_resolved",
+          "label": "Resolved on First Contact?",
+          "type": "radio",
+          "required": true,
+          "options": [
+            "Yes",
+            "Partially",
+            "No"
+          ]
+        },
+        {
+          "id": "response_speed",
+          "label": "First Response Speed",
+          "type": "select",
+          "required": true,
+          "options": [
+            "Under 15 mins",
+            "15-60 mins",
+            "1-4 hours",
+            "Over 4 hours"
+          ]
+        },
+        {
+          "id": "support_comments",
+          "label": "Additional Comments",
+          "type": "textarea",
+          "required": false,
+          "placeholder": "How can we serve you better?"
+        }
+      ]
+    },
+    {
+      "id": "form_employee_experience_longtext",
+      "surveyId": "survey_employee_work_experience",
+      "title": "Employee Work Experience & Satisfaction",
+      "description": "Share your experiences, opinions, and suggestions about your workplace. Please provide detailed answers to each question.",
+      "createdAt": "2026-12-08T16:47:08.739Z",
+      "fields": [
+        {
+          "id": "overall_experience",
+          "label": "1. Describe your overall experience working in your current organization. What aspects of your workplace make you feel satisfied or dissatisfied?",
+          "type": "textarea",
+          "required": true,
+          "placeholder": "Provide a detailed answer about your overall experience..."
+        },
+        {
+          "id": "communication_collaboration",
+          "label": "2. How would you describe the communication and collaboration between your team members and management? Share specific examples of positive or negative experiences.",
+          "type": "textarea",
+          "required": true,
+          "placeholder": "Share specific positive or negative examples..."
+        },
+        {
+          "id": "daily_challenges",
+          "label": "3. What are the biggest challenges you face in your daily work, and how do these challenges affect your productivity and motivation?",
+          "type": "textarea",
+          "required": true,
+          "placeholder": "Describe daily blockers and their impact..."
+        },
+        {
+          "id": "career_growth",
+          "label": "4. Describe the opportunities your organization provides for career growth, skill development, and professional advancement. What improvements would you suggest?",
+          "type": "textarea",
+          "required": true,
+          "placeholder": "Share thoughts on growth opportunities and improvements..."
+        },
+        {
+          "id": "three_major_changes",
+          "label": "5. If you could make three major changes to improve your workplace, what would they be and why?",
+          "type": "textarea",
+          "required": true,
+          "placeholder": "List three key changes and explain why..."
+        }
+      ]
+    }
+  ],
+  "responses": [
+    {
+      "id": "resp_ob_1",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_product_onboarding",
+      "submittedAt": "2026-12-03T16:47:08.739Z",
+      "answers": {
+        "company_size": "1000+",
+        "onboarding_rating": 5,
+        "setup_clarity": "Very Clear",
+        "time_to_value": 5,
+        "key_features": [
+          "SSO & Security",
+          "API Integrations",
+          "Role Permissions"
+        ],
+        "feedback_notes": "SAML setup worked on the first try. Our implementation architect was proactive and clear."
+      }
+    },
+    {
+      "id": "resp_ob_2",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_product_onboarding",
+      "submittedAt": "2026-12-04T16:47:08.739Z",
+      "answers": {
+        "company_size": "251-1000",
+        "onboarding_rating": 4,
+        "setup_clarity": "Mostly Clear",
+        "time_to_value": 9,
+        "key_features": [
+          "Custom Dashboards",
+          "Automated Alerts"
+        ],
+        "feedback_notes": "Great kickoff call, though webhook payload docs could include more real-world JSON examples."
+      }
+    },
+    {
+      "id": "resp_ob_3",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_product_onboarding",
+      "submittedAt": "2026-12-06T16:47:08.739Z",
+      "answers": {
+        "company_size": "51-250",
+        "onboarding_rating": 3,
+        "setup_clarity": "Needs Improvement",
+        "time_to_value": 16,
+        "key_features": [
+          "API Integrations"
+        ],
+        "feedback_notes": "Initial permissions mapping took longer than expected because role inheritance was not obvious."
+      }
+    },
+    {
+      "id": "resp_ob_4",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_product_onboarding",
+      "submittedAt": "2026-12-07T16:47:08.739Z",
+      "answers": {
+        "company_size": "1000+",
+        "onboarding_rating": 5,
+        "setup_clarity": "Very Clear",
+        "time_to_value": 6,
+        "key_features": [
+          "SSO & Security",
+          "Custom Dashboards",
+          "Role Permissions"
+        ],
+        "feedback_notes": "Best enterprise rollout we have done this year. Executive dashboards went live in week one."
+      }
+    },
+    {
+      "id": "resp_ob_5",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_product_onboarding",
+      "submittedAt": "2026-12-09T16:47:08.739Z",
+      "answers": {
+        "company_size": "1-50",
+        "onboarding_rating": 4,
+        "setup_clarity": "Mostly Clear",
+        "time_to_value": 4,
+        "key_features": [
+          "Custom Dashboards",
+          "Automated Alerts"
+        ],
+        "feedback_notes": "Fast self-serve setup. Would love a 3-minute video walkthrough for custom alert rules."
+      }
+    },
+    {
+      "id": "resp_ob_6",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_product_onboarding",
+      "submittedAt": "2026-12-10T16:47:08.739Z",
+      "answers": {
+        "company_size": "251-1000",
+        "onboarding_rating": 2,
+        "setup_clarity": "Confusing",
+        "time_to_value": 21,
+        "key_features": [
+          "SSO & Security"
+        ],
+        "feedback_notes": "CSV bulk import silently dropped malformed rows without a downloadable error report."
+      }
+    },
+    {
+      "id": "resp_ob_7",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_product_onboarding",
+      "submittedAt": "2026-12-12T16:47:08.739Z",
+      "answers": {
+        "company_size": "51-250",
+        "onboarding_rating": 5,
+        "setup_clarity": "Very Clear",
+        "time_to_value": 5,
+        "key_features": [
+          "API Integrations",
+          "Custom Dashboards",
+          "Automated Alerts"
+        ],
+        "feedback_notes": "Smooth sandbox-to-production migration with zero downtime."
+      }
+    },
+    {
+      "id": "resp_ob_8",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_product_onboarding",
+      "submittedAt": "2026-12-14T16:47:08.739Z",
+      "answers": {
+        "company_size": "1000+",
+        "onboarding_rating": 4,
+        "setup_clarity": "Mostly Clear",
+        "time_to_value": 10,
+        "key_features": [
+          "SSO & Security",
+          "Role Permissions",
+          "Custom Dashboards"
+        ],
+        "feedback_notes": "Strong security posture and helpful CSM. Need better audit log export scheduling."
+      }
+    },
+    {
+      "id": "resp_sp_1",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_support_pulse",
+      "submittedAt": "2026-12-05T16:47:08.739Z",
+      "answers": {
+        "support_channel": "Dedicated Slack",
+        "csat_score": 5,
+        "first_contact_resolved": "Yes",
+        "response_speed": "Under 15 mins",
+        "support_comments": "Resolved our API rate limit burst within 10 minutes with clear root cause notes."
+      }
+    },
+    {
+      "id": "resp_sp_2",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_support_pulse",
+      "submittedAt": "2026-12-06T16:47:08.739Z",
+      "answers": {
+        "support_channel": "Email Ticket",
+        "csat_score": 4,
+        "first_contact_resolved": "Yes",
+        "response_speed": "15-60 mins",
+        "support_comments": "Thorough troubleshooting steps and quick patch verification."
+      }
+    },
+    {
+      "id": "resp_sp_3",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_support_pulse",
+      "submittedAt": "2026-12-08T16:47:08.739Z",
+      "answers": {
+        "support_channel": "Live Chat",
+        "csat_score": 3,
+        "first_contact_resolved": "Partially",
+        "response_speed": "15-60 mins",
+        "support_comments": "Tier-1 rep was friendly but had to escalate SSO certificate rotation to engineering."
+      }
+    },
+    {
+      "id": "resp_sp_4",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_support_pulse",
+      "submittedAt": "2026-12-09T16:47:08.739Z",
+      "answers": {
+        "support_channel": "Dedicated Slack",
+        "csat_score": 5,
+        "first_contact_resolved": "Yes",
+        "response_speed": "Under 15 mins",
+        "support_comments": "Instant diagnosis of our webhook signature mismatch. Huge time saver."
+      }
+    },
+    {
+      "id": "resp_sp_5",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_support_pulse",
+      "submittedAt": "2026-12-10T16:47:08.739Z",
+      "answers": {
+        "support_channel": "Email Ticket",
+        "csat_score": 2,
+        "first_contact_resolved": "No",
+        "response_speed": "Over 4 hours",
+        "support_comments": "Waited over 6 hours for an initial reply on a billing seat sync issue."
+      }
+    },
+    {
+      "id": "resp_sp_6",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_support_pulse",
+      "submittedAt": "2026-12-11T16:47:08.739Z",
+      "answers": {
+        "support_channel": "Phone Escalation",
+        "csat_score": 5,
+        "first_contact_resolved": "Yes",
+        "response_speed": "Under 15 mins",
+        "support_comments": "Senior engineer jumped on a bridge call immediately and resolved our outage."
+      }
+    },
+    {
+      "id": "resp_sp_7",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_support_pulse",
+      "submittedAt": "2026-12-13T16:47:08.739Z",
+      "answers": {
+        "support_channel": "Live Chat",
+        "csat_score": 4,
+        "first_contact_resolved": "Yes",
+        "response_speed": "Under 15 mins",
+        "support_comments": "Fast and accurate answers on custom permission scopes."
+      }
+    },
+    {
+      "id": "resp_sp_8",
+      "surveyId": "survey_cx_onboarding_2026",
+      "formId": "form_support_pulse",
+      "submittedAt": "2026-12-14T16:47:08.739Z",
+      "answers": {
+        "support_channel": "Email Ticket",
+        "csat_score": 4,
+        "first_contact_resolved": "Partially",
+        "response_speed": "1-4 hours",
+        "support_comments": "Good follow-up, though status updates during investigation could be more frequent."
+      }
+    },
+    {
+      "id": "resp_emp_1",
+      "surveyId": "survey_employee_work_experience",
+      "formId": "form_employee_experience_longtext",
+      "submittedAt": "2026-12-09T16:47:08.739Z",
+      "answers": {
+        "overall_experience": "Overall my experience has been positive over the past two years. I feel genuinely satisfied by the supportive culture within my engineering squad and the flexibility of our hybrid schedule. However, frequent last-minute priority shifts from leadership occasionally create unnecessary stress and dilute our sense of accomplishment.",
+        "communication_collaboration": "Peer-to-peer collaboration is strong—for example, during our Q1 cloud migration, design and backend engineers paired seamlessly and resolved blockers in hours. On the negative side, management sometimes communicates roadmap pivots only after commitments are already made to clients, leaving the team scrambling.",
+        "daily_challenges": "My biggest daily challenge is fragmented focus caused by excessive status meetings and slow legacy CI/CD build pipelines. Waiting 35 minutes per deployment breaks flow state, cuts deep-work productivity by nearly a third, and gradually drains motivation.",
+        "career_growth": "We receive a modest annual learning stipend and access to online course platforms, which is helpful. Still, promotion criteria for senior individual contributors remain vague. I would suggest publishing clear competency rubrics and pairing employees with internal mentors.",
+        "three_major_changes": "1. Introduce two meeting-free focus blocks each week so teams can do uninterrupted deep work. 2. Publish transparent career ladders and quarterly growth check-ins. 3. Invest in modernizing internal developer tooling to eliminate repetitive manual delays."
+      }
+    },
+    {
+      "id": "resp_emp_2",
+      "surveyId": "survey_employee_work_experience",
+      "formId": "form_employee_experience_longtext",
+      "submittedAt": "2026-12-10T04:47:08.739Z",
+      "answers": {
+        "overall_experience": "I have had a mixed experience. I deeply appreciate the mission of our products and the respectful, inclusive colleagues I work alongside every day. My dissatisfaction mainly stems from chronic understaffing in customer operations during peak quarters, which leads to regular overtime.",
+        "communication_collaboration": "My direct manager is empathetic and conducts thoughtful 1-on-1s—last month she stepped in immediately to rebalance my queue when an enterprise account escalated. Conversely, handoffs between sales and onboarding are poorly documented, causing repeated misunderstandings with new customers.",
+        "daily_challenges": "Switching across five disconnected CRM and ticketing tools slows down every client inquiry. Spending half the day reconciling duplicate spreadsheets hurts both response times and morale, making it feel like we are fighting our own systems.",
+        "career_growth": "Internal workshops are well-run, and I recently completed a project management certification funded by the company. However, cross-departmental mobility is rare; people often feel boxed into their entry roles unless they leave the organization.",
+        "three_major_changes": "1. Consolidate customer data into one unified workspace to cut administrative friction. 2. Hire additional seasonal capacity ahead of major launches to prevent burnout. 3. Create formal 6-month internal rotation programs for cross-functional growth."
+      }
+    },
+    {
+      "id": "resp_emp_3",
+      "surveyId": "survey_employee_work_experience",
+      "formId": "form_employee_experience_longtext",
+      "submittedAt": "2026-12-10T16:47:08.739Z",
+      "answers": {
+        "overall_experience": "My experience here has been very fulfilling. The trust placed in employees to own outcomes rather than being micromanaged is what keeps me highly satisfied. The only area of frustration is how slowly cross-team approvals move when budget or legal review is needed.",
+        "communication_collaboration": "Our weekly product-design critiques are a highlight of collaboration; everyone gives candid, constructive feedback without ego. A negative example occurred last quarter when a major policy change around travel reimbursement was announced via a dense email without a Q&A session.",
+        "daily_challenges": "Unclear ownership on cross-functional initiatives leads to duplicated work and stalled decisions. When two departments disagree on priorities, projects sit idle for weeks, which dampens enthusiasm and slows delivery.",
+        "career_growth": "Leadership encourages attending industry conferences and sharing learnings internally. To improve, I recommend formalizing leadership coaching for newly promoted managers so high performers are properly equipped to lead people.",
+        "three_major_changes": "1. Establish clear RACI ownership matrices at the start of every cross-functional project. 2. Streamline procurement and legal sign-offs for low-risk requests. 3. Roll out structured people-management training for all first-time managers."
+      }
+    },
+    {
+      "id": "resp_emp_4",
+      "surveyId": "survey_employee_work_experience",
+      "formId": "form_employee_experience_longtext",
+      "submittedAt": "2026-12-11T07:11:08.739Z",
+      "answers": {
+        "overall_experience": "I feel moderately dissatisfied right now despite liking my immediate teammates. Compensation has lagged behind market benchmarks over the last 18 months, and workload expectations have steadily increased without corresponding recognition or resources.",
+        "communication_collaboration": "Within our analytics group, collaboration is open and supportive—colleagues eagerly review each other's models before executive presentations. With upper management, communication feels one-directional; town halls rarely leave enough time for difficult employee questions.",
+        "daily_challenges": "Ad-hoc urgent data requests from multiple stakeholders constantly derail planned quarterly roadmap work. Because there is no formal intake triage, I end up context-switching all day and feeling behind on strategic deliverables.",
+        "career_growth": "Skill development is largely self-driven; while managers say they support learning, heavy workloads leave zero dedicated time during work hours to take courses. Carving out protected learning hours and tying them to promotion paths would make a big difference.",
+        "three_major_changes": "1. Conduct a transparent market compensation review and reward high-impact contributors fairly. 2. Implement a centralized request intake process with realistic SLAs. 3. Host smaller, two-way executive listening sessions where tough questions are answered honestly."
+      }
+    },
+    {
+      "id": "resp_emp_5",
+      "surveyId": "survey_employee_work_experience",
+      "formId": "form_employee_experience_longtext",
+      "submittedAt": "2026-12-11T21:35:08.739Z",
+      "answers": {
+        "overall_experience": "Joining this organization nine months ago has been one of the best career decisions I have made. Onboarding was structured, colleagues were welcoming, and the emphasis on work-life balance feels authentic rather than performative.",
+        "communication_collaboration": "My onboarding buddy and manager checked in daily during my first month, which built huge confidence. One small negative is that remote employees in different time zones occasionally miss hallway decisions made at headquarters unless notes are documented right away.",
+        "daily_challenges": "Documentation across internal wikis is outdated in several places, meaning newer employees have to interrupt senior teammates just to find standard operating procedures. This slows ramp-up and creates hesitation about asking too many questions.",
+        "career_growth": "I have already been invited to shadow senior architects on client calls, which accelerated my learning tremendously. Adding a clearer 12-month development plan template during onboarding would help new hires visualize their trajectory sooner.",
+        "three_major_changes": "1. Adopt a 'write-it-down' remote-first habit so every in-office decision is logged in shared channels. 2. Run a quarterly wiki cleanup day to retire stale documentation. 3. Standardize structured 30-60-90 day growth plans for all hires."
+      }
+    },
+    {
+      "id": "resp_emp_6",
+      "surveyId": "survey_employee_work_experience",
+      "formId": "form_employee_experience_longtext",
+      "submittedAt": "2026-12-12T11:59:08.739Z",
+      "answers": {
+        "overall_experience": "I am generally satisfied with the stability, benefits, and respectful environment of the workplace. However, decision-making has become increasingly bureaucratic as the company scaled, making it harder to experiment and innovate quickly.",
+        "communication_collaboration": "Project retrospectives in my department have become much healthier this year—after a delayed launch in February, management focused on process fixes rather than blaming individuals. Still, silos between regional offices mean best practices rarely get shared globally.",
+        "daily_challenges": "Waiting on multiple layers of sign-off for minor marketing campaign adjustments causes us to miss timely market moments. That sluggishness makes talented people feel disempowered and reduces initiative.",
+        "career_growth": "There are good technical training webinars, yet pathways into strategic or executive roles feel opaque and relationship-driven. Publishing open internal job boards with fair interview panels would boost trust in career advancement.",
+        "three_major_changes": "1. Delegate approval authority closer to the teams doing the work to restore speed. 2. Create monthly global knowledge-sharing showcases across regional offices. 3. Require all open mid- and senior-level roles to be posted internally first with clear selection criteria."
+      }
+    },
+    {
+      "id": "resp_emp_7",
+      "surveyId": "survey_employee_work_experience",
+      "formId": "form_employee_experience_longtext",
+      "submittedAt": "2026-12-13T02:23:08.739Z",
+      "answers": {
+        "overall_experience": "My experience has been somewhat exhausting over the last two quarters. While I am proud of the quality we deliver and enjoy my team's camaraderie, sustained high-urgency deadlines with no recovery periods have started causing noticeable team burnout.",
+        "communication_collaboration": "When our QA lead flagged a critical release defect two days before launch, engineering leadership backed her call to delay the release—that was a great example of psychological safety. On the flip side, managers rarely push back on unrealistic executive timelines.",
+        "daily_challenges": "Inadequate test environments and flaky staging data force engineers to spend hours debugging infrastructure instead of product features. Repeated rework kills momentum and leaves everyone drained by Friday.",
+        "career_growth": "Stretch assignments are plentiful because we are lean, which builds skills fast, but without formal mentorship or structured feedback, growth feels accidental. Dedicated quarterly career conversations separate from performance ratings would help greatly.",
+        "three_major_changes": "1. Build buffer and technical-debt sprints after major releases so teams can recharge and stabilize systems. 2. Upgrade staging and QA automation infrastructure immediately. 3. Separate career-growth coaching conversations from annual compensation reviews."
+      }
+    },
+    {
+      "id": "resp_emp_8",
+      "surveyId": "survey_employee_work_experience",
+      "formId": "form_employee_experience_longtext",
+      "submittedAt": "2026-12-13T16:47:08.739Z",
+      "answers": {
+        "overall_experience": "I feel very positive about working here. The hybrid policy, generous health benefits, and genuine care managers show during personal life events foster strong loyalty. My main wish is for clearer long-term company strategy visibility.",
+        "communication_collaboration": "Collaboration during our annual customer summit was remarkable—operations, product, and finance worked as one cohesive unit and celebrated wins together. Occasionally, though, department heads give conflicting guidance on quarterly OKRs, causing confusion down the chain.",
+        "daily_challenges": "Calendar overload makes it hard to prepare thoughtfully for client meetings or review colleagues' work thoroughly. Back-to-back 30-minute calls leave no buffer for reflection or follow-up notes.",
+        "career_growth": "Tuition reimbursement and internal lunch-and-learns are strong perks. I would love to see a formal peer-mentorship matching program connecting employees with leaders outside their immediate reporting line.",
+        "three_major_changes": "1. Align leadership on top 3 company-wide OKRs before cascading goals to teams. 2. Default meetings to 25 or 50 minutes to protect transition buffers. 3. Launch a cross-departmental mentorship program to broaden perspectives and career networks."
+      }
+    },
+    {
+      "id": "resp_emp_9",
+      "surveyId": "survey_employee_work_experience",
+      "formId": "form_employee_experience_longtext",
+      "submittedAt": "2026-12-14T09:35:08.739Z",
+      "answers": {
+        "overall_experience": "Overall I am satisfied with the intellectual challenge of my role and the caliber of people I get to collaborate with. I am less satisfied with the physical office ergonomics and noisy open-plan seating on our mandatory in-office days.",
+        "communication_collaboration": "My manager gives timely, specific praise as well as actionable coaching—after a tough executive demo, we debriefed calmly and nailed the follow-up meeting. Negatively, some teams rely heavily on private direct messages rather than public project channels, hiding crucial context.",
+        "daily_challenges": "Finding quiet spaces for client calls on in-office days is a daily struggle, and inconsistent Wi-Fi in conference rooms frequently disrupts hybrid meetings. These small environmental frictions compound into real frustration.",
+        "career_growth": "We have solid access to certifications and AI upskilling workshops. However, technical specialists feel pressured to move into people management just to reach higher pay bands; strengthening the dual-track IC career path is essential.",
+        "three_major_changes": "1. Add soundproof phone booths and upgrade conference room AV for seamless hybrid collaboration. 2. Build true pay and influence parity between Principal IC and Management career tracks. 3. Establish clear team norms favoring transparent project channels over siloed DMs."
+      }
+    },
+    {
+      "id": "resp_emp_10",
+      "surveyId": "survey_employee_work_experience",
+      "formId": "form_employee_experience_longtext",
+      "submittedAt": "2026-12-15T02:23:08.739Z",
+      "answers": {
+        "overall_experience": "I have grown a lot here over four years and remain broadly happy with our mission and ethical leadership. Recently, however, rapid team restructuring without clear rationale created anxiety and reduced day-to-day clarity.",
+        "communication_collaboration": "Cross-team Slack guilds for AI tooling and accessibility are wonderful grassroots collaboration spaces. Conversely, our recent reorganization was announced abruptly on a Friday afternoon with minimal context about how reporting lines and active projects would transition.",
+        "daily_challenges": "Unclear handoffs following restructuring mean critical maintenance tasks occasionally fall through the cracks, forcing emergency firefighting that disrupts planned work and lowers confidence.",
+        "career_growth": "The company genuinely invests in workshops and external speakers, and I have been promoted twice. To sustain that strength, leadership should provide clearer succession planning and proactive retention conversations for tenured contributors.",
+        "three_major_changes": "1. Communicate organizational changes with clear rationale, transition timelines, and open Q&A forums. 2. Protect 15% time each sprint for proactive maintenance and innovation to stop firefighting. 3. Introduce structured retention and career-vision check-ins for tenured employees."
+      }
+    }
+  ]
+}

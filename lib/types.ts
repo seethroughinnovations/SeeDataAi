@@ -1,0 +1,49 @@
+export const fieldTypes = ["text", "textarea", "number", "email", "select", "radio", "checkbox", "rating", "date", "datetime", "date_range", "phone", "location", "geolocation", "image", "images"] as const;
+export type FieldType = typeof fieldTypes[number];
+export type ConditionOperator = "equals" | "not_equals" | "contains" | "greater_than" | "less_than" | "greater_than_or_equal" | "less_than_or_equal" | "is_empty" | "is_answered";
+export interface Condition { fieldId: string; operator: ConditionOperator; value?: string; valueType?: "date" }
+export interface Field {
+  id: string;
+  label: string;
+  type: FieldType;
+  required: boolean;
+  step?: number;
+  hidden?: boolean;
+  defaultMode?: "fixed" | "open_date";
+  defaultValue?: Answer;
+  placeholder?: string;
+  options?: string[];
+  visibility?: { match: "all" | "any"; conditions: Condition[] };
+  stepVisibility?: { match: "all" | "any"; conditions: Condition[] };
+}
+export interface Survey { id: string; name: string; description: string; createdAt: string }
+export interface Form {
+  id: string;
+  surveyId: string;
+  title: string;
+  description: string;
+  fields: Field[];
+  createdAt: string;
+  version: number;
+}
+export type Answer = string | number | string[];
+export interface ResponseRecord {
+  id: string;
+  surveyId: string;
+  formId: string;
+  submittedAt: string;
+  answers: Record<string, Answer>;
+  fields?: Field[];
+}
+export interface ReportData {
+  reportTitle: string;
+  subtitle: string;
+  executiveSummary: string;
+  kpis: { label: string; value: string; delta: string; sentiment: string; context: string }[];
+  charts: { title: string; subtitle: string; type: string; metricLabel: string; labels: string[]; values: number[]; insight: string }[];
+  tables: { title: string; description: string; headers: string[]; rows: string[][] }[];
+  keyFindings: { title: string; sentiment: string; detail: string; evidence: string }[];
+  recommendations: { title: string; priority: string; owner: string; action: string; expectedImpact: string }[];
+}
+export interface Report { id: string; surveyId: string; formId: string | null; generatedAt: string; responseCount: number; data: ReportData }
+export interface Workspace { surveys: Survey[]; forms: Form[]; reports: Record<string, Report>; counts: Record<string, number> }
