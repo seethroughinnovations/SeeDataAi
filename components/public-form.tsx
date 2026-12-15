@@ -37,7 +37,7 @@ export function PublicForm({ surveyId, formId }: { surveyId: string; formId: str
   }
   const steps = form ? visibleSteps(form.fields, answers) : [];
   const visible = form ? visibleFieldIds(form.fields, answers) : new Set<string>();
-  return <main className="public-page"><div className="public-card"><div className="public-brand"><BarChart3 size={20} /> FormSight <span>AI</span></div>
+  return <main className="public-page"><div className="public-card"><div className="public-brand"><BarChart3 size={20} /> See Through</div>
     {error && <p className="error" role="alert">{error}</p>}
     {done ? <div className="empty"><CheckCircle2 size={40} className="green" /><h2>Response submitted</h2><p>Thank you for sharing your feedback.</p><Button onClick={() => { const now = new Date(); setDone(false); setOpenedAt(now); setAnswers(initialAnswers(form!.fields, now)); setStepIndex(0); }}>Submit another response</Button></div>
       : form ? <form onSubmit={submit}><h1>{form.title}</h1><p className="muted">{form.description}</p>

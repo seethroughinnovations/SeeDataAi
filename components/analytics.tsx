@@ -2,11 +2,12 @@
 import { useEffect, useState } from "react";
 import { Download, FileDown, Sparkles, Table2, WandSparkles } from "lucide-react";
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, ResponsiveContainer, XAxis, YAxis, Tooltip, Cell } from "recharts";
-import type { Answer, Field, Form, Report, ResponseRecord } from "../lib/types";
+import type { Answer, DocumentBlock, Field, Form, Report, ResponseRecord } from "../lib/types";
 import { reportTypes, type ReportType } from "../lib/types";
 import { api } from "../lib/api";
 import { Button, Modal } from "./ui";
 import { PdfStudio } from "./pdf-studio";
+import { DocumentSidebar } from "./document-sidebar";
 
 function displayAnswer(field: Field, answer?: Answer) {
   if (["image", "images"].includes(field.type)) return answer ? `${Array.isArray(answer) ? answer.length : 1} image(s)` : "—";
@@ -70,6 +71,7 @@ export function ResponseTable({ form, onAction, refresh }: { form: Form; onActio
 
 const colors = ["#0284c7", "#10b981", "#6366f1", "#f59e0b", "#ef4444"];
 export function ReportView({ report, count, generate, busy }: { report?: Report; count: number; generate: (type: ReportType) => void; busy: boolean }) {
+  const [selectedBlock, setSelectedBlock] = useState<DocumentBlock>();
   const [type, setType] = useState<ReportType>(report?.data.reportType || "descriptive");
   useEffect(() => { setType(report?.data.reportType || "descriptive"); }, [report?.id, report?.data.reportType]);
   const selector = <label className="field-label">Report type<select value={type} disabled={busy} onChange={e => setType(e.target.value as ReportType)}>{Object.entries(reportTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>;
@@ -77,13 +79,16 @@ export function ReportView({ report, count, generate, busy }: { report?: Report;
     <p className="muted">Generate a report from {count} recorded responses.</p>
     {selector}<Button variant="primary" disabled={!count || busy} onClick={() => generate(type)}><Sparkles size={16} /> {busy ? "Generating…" : "Generate AI Report"}</Button></div>;
   const data = report.data;
+  function menu(block: Omit<DocumentBlock, "id">) {
+    return <details className="report-section-menu no-print"><summary aria-label={`Actions for ${block.title}`} title="Section actions">⋯</summary><div><button onClick={() => setSelectedBlock({ ...block, id: crypto.randomUUID() })}>Add to document</button></div></details>;
+  }
   return <div className="stack"><div className="section-head no-print"><span className="muted">Generated {new Date(report.generatedAt).toLocaleDateString()}</span>
     <div className="actions">{selector}<Button onClick={() => window.print()}>Print report</Button><Button variant="primary" disabled={!count || busy} onClick={() => generate(type)}><Sparkles size={15} /> {busy ? "Generating…" : "Generate report"}</Button></div></div>
-    <div className="panel"><span className="eyebrow">{data.reportType ? reportTypes[data.reportType] : "Executive analytics"}</span><h2>{data.reportTitle}</h2><p className="muted">{data.subtitle}</p><p className="summary">{data.executiveSummary}</p></div>
-    <div className="kpi-grid">{data.kpis.map((k, i) => <div className="panel" key={i}><span className="field-label">{k.label}</span><h2>{k.value}</h2><p className="muted">{k.context}</p></div>)}</div>
+    <div className="panel report-section">{menu({ type: "text", title: data.reportTitle, text: [data.subtitle, data.executiveSummary].filter(Boolean).join("\n\n") })}<span className="eyebrow">{data.reportType ? reportTypes[data.reportType] : "Executive analytics"}</span><h2>{data.reportTitle}</h2><p className="muted">{data.subtitle}</p><p className="summary">{data.executiveSummary}</p></div>
+    <div className="kpi-grid">{data.kpis.map((k, i) => <div className="panel report-section" key={i}>{menu({ type: "stat", title: k.label, text: "", stat: { value: k.value, context: k.context, delta: k.delta, sentiment: k.sentiment } })}<span className="field-label">{k.label}</span><h2>{k.value}</h2><p className="muted">{k.context}</p></div>)}</div>
     <div className="cards-grid">{data.charts.map((c, i) => {
       const points = c.labels.map((label, j) => ({ label, value: c.values[j] || 0 }));
-      return <div className="panel" key={i}><h3>{c.title}</h3><p className="muted">{c.subtitle}</p>
+      return <div className="panel report-section" key={i}>{menu({ type: "chart", title: c.title, text: [c.subtitle, c.insight].filter(Boolean).join("\n\n"), chart: { type: c.type, labels: c.labels, values: c.values, metricLabel: c.metricLabel } })}<h3>{c.title}</h3><p className="muted">{c.subtitle}</p>
         <div className="chart"><ResponsiveContainer width="100%" height="100%">
           {c.type.toLowerCase() === "doughnut" || c.type.toLowerCase() === "pie"
             ? <PieChart><Pie data={points} dataKey="value" nameKey="label" innerRadius={45} outerRadius={85}>{points.map((_, j) => <Cell key={j} fill={colors[j % colors.length]} />)}</Pie><Tooltip /></PieChart>
@@ -91,9 +96,10 @@ export function ReportView({ report, count, generate, busy }: { report?: Report;
             : <BarChart data={points}><XAxis dataKey="label" /><YAxis /><Tooltip /><Bar dataKey="value" fill="#0284c7" /></BarChart>}
         </ResponsiveContainer></div><p className="muted">{c.insight}</p></div>;
     })}</div>
-    {data.tables.map((t, i) => <div className="panel" key={i}><h3>{t.title}</h3><p className="muted">{t.description}</p><div className="table-wrap"><table><thead><tr>{t.headers.map((h,j) => <th key={j}>{h}</th>)}</tr></thead>
+    {data.tables.map((t, i) => <div className="panel report-section" key={i}>{menu({ type: "table", title: t.title, text: t.description, headers: t.headers, rows: t.rows })}<h3>{t.title}</h3><p className="muted">{t.description}</p><div className="table-wrap"><table><thead><tr>{t.headers.map((h,j) => <th key={j}>{h}</th>)}</tr></thead>
       <tbody>{t.rows.map((r,j) => <tr key={j}>{r.map((v,k) => <td key={k}>{v}</td>)}</tr>)}</tbody></table></div></div>)}
-    <div className="panel stack-sm"><h3>Key findings</h3>{data.keyFindings.map((f,i) => <div key={i}><strong>{f.title}</strong><p>{f.detail}</p><p className="muted">{f.evidence}</p></div>)}</div>
-    <div className="panel stack-sm"><h3>Recommendations</h3>{data.recommendations.map((r,i) => <div key={i}><span className="badge">{r.priority}</span> <strong>{r.title}</strong><p>{r.action}</p><p className="muted">{r.owner} · {r.expectedImpact}</p></div>)}</div>
+    <div className="panel stack-sm"><h3>Key findings</h3>{data.keyFindings.map((f,i) => <div className="report-section report-item" key={i}>{menu({ type: "text", title: f.title, text: [f.detail, f.evidence, f.sentiment].filter(Boolean).join("\n\n") })}<strong>{f.title}</strong><p>{f.detail}</p><p className="muted">{f.evidence}</p></div>)}</div>
+    <div className="panel stack-sm"><h3>Recommendations</h3>{data.recommendations.map((r,i) => <div className="report-section report-item" key={i}>{menu({ type: "text", title: r.title, text: [r.priority, r.action, r.owner, r.expectedImpact].filter(Boolean).join("\n\n") })}<span className="badge">{r.priority}</span> <strong>{r.title}</strong><p>{r.action}</p><p className="muted">{r.owner} · {r.expectedImpact}</p></div>)}</div>
+    {selectedBlock && <DocumentSidebar key={selectedBlock.id} block={selectedBlock} close={() => setSelectedBlock(undefined)} />}
   </div>;
 }

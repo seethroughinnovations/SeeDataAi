@@ -9,6 +9,17 @@ import type { Form } from "../../../lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+const documentBlock = z.object({
+  id: z.string().min(1).max(100), type: z.enum(["text", "table", "chart", "stat"]), title: z.string().max(10000), text: z.string().max(100000),
+  style: z.enum(["paragraph", "heading", "bullet"]).optional(),
+  stat: z.object({ value: z.string().max(10000), context: z.string().max(10000), delta: z.string().max(10000), sentiment: z.string().max(10000) }).optional(),
+  headers: z.array(z.string().max(10000)).max(100).optional(), rows: z.array(z.array(z.string().max(10000)).max(100)).max(1000).optional(),
+  chart: z.object({ type: z.string().max(100), labels: z.array(z.string().max(10000)).max(1000), values: z.array(z.number()).max(1000), metricLabel: z.string().max(10000) }).optional(),
+}).superRefine((block, ctx) => {
+  if (block.type === "table" && (!block.headers || !block.rows)) ctx.addIssue({ code: "custom", message: "Table data is required." });
+  if (block.type === "stat" && !block.stat) ctx.addIssue({ code: "custom", message: "Statistic data is required." });
+  if (block.type === "chart" && !block.chart) ctx.addIssue({ code: "custom", message: "Chart data is required." });
+});
 const attempts = new Map<string, { count: number; until: number }>();
 function json(data: unknown, status = 200, headers?: HeadersInit) {
   return Response.json(data, { status, headers: { "Cache-Control": "no-store", ...headers } });
@@ -62,6 +73,22 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
     }
     if (!authenticated(request)) fail(401, "Sign in to access the workspace.");
     if (resource === "workspace" && method === "GET") return json(repo.workspace());
+    if (resource === "documents") {
+      if (!id && method === "GET") return json(repo.listDocuments());
+      if (!id && method === "POST") {
+        const input = z.object({ title: z.string().trim().min(1).max(200) }).parse(await body());
+        return json(repo.createDocument(input.title), 201);
+      }
+      if (id && !action && method === "GET") return json(repo.getDocument(id));
+      if (id && !action && method === "PUT") {
+        const input = z.object({ title: z.string().trim().min(1).max(200), blocks: z.array(documentBlock).max(1000), version: z.number().int().positive() }).parse(await body());
+        return json(repo.updateDocument(id, input.title, input.blocks, input.version));
+      }
+      if (id && action === "blocks" && method === "POST") {
+        const input = z.object({ block: documentBlock, version: z.number().int().positive() }).parse(await body());
+        return json(repo.appendDocumentBlock(id, input.block, input.version));
+      }
+    }
     if (resource === "surveys") {
       if (method === "POST" || method === "PUT") {
         const input = surveyInput.parse(await body());

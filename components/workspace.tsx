@@ -1,12 +1,13 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { BarChart3, CheckCircle2, Copy, ExternalLink, FileBarChart, FileDown, FileSpreadsheet, FolderPlus, LogOut, Menu, Plus, Sparkles, Table2, Trash2, X } from "lucide-react";
+import { BarChart3, CheckCircle2, Copy, ExternalLink, FileBarChart, FileDown, FileSpreadsheet, Files, FolderPlus, LogOut, Menu, Plus, Share2, Sparkles, Table2, Trash2, X } from "lucide-react";
 import { api } from "../lib/api";
 import type { Form, ReportType, Survey, Workspace } from "../lib/types";
 import { Button, Modal } from "./ui";
 import { FormEditor, newField } from "./editor";
 import { PdfStudio } from "./pdf-studio";
 import { ReportView, ResponseTable } from "./analytics";
+import { DocumentSidebar } from "./document-sidebar";
 
 type Tab = "forms" | "responses" | "builder" | "report" | "generate";
 export function WorkspaceApp() {
@@ -21,6 +22,7 @@ export function WorkspaceApp() {
   const [deleteTarget, setDeleteTarget] = useState<{ kind: "surveys" | "forms"; id: string }>();
   const [pdf, setPdf] = useState<Form>();
   const [mobile, setMobile] = useState(false);
+  const [documentsOpen, setDocumentsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [password, setPassword] = useState("");
@@ -82,6 +84,12 @@ export function WorkspaceApp() {
     await navigator.clipboard.writeText(`${window.location.origin}/form/${f.surveyId}/${f.id}`);
     setNotice("Form link copied.");
   }
+  async function share(f: Form) {
+    const url = `${window.location.origin}/form/${f.surveyId}/${f.id}`;
+    if (!navigator.share) { await copy(f); return; }
+    try { await navigator.share({ title: f.title, url }); }
+    catch (error) { if (error instanceof Error && error.name === "AbortError") return; throw error; }
+  }
   function generateReport(reportType: ReportType) {
     void run(async () => {
       await api("ai/report", "POST", { surveyId, formId: formId || null, reportType });
@@ -93,7 +101,7 @@ export function WorkspaceApp() {
     e.preventDefault(); void run(async () => {
       await api("session", "POST", { password }); setSignedIn(true); await refresh(); setPassword("");
     });
-  }}><Brand /><h1>Sign in to your workspace</h1><p className="muted">Access FormSight Enterprise Analytics.</p>
+  }}><Brand /><h1>Sign in to your workspace</h1><p className="muted">Access See Through.</p>
     <label className="field-label">Admin password<input type="password" required autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
     {notice && <p className="error" role="alert">{notice}</p>}<Button variant="primary" disabled={busy}>Sign in</Button>
   </form></main>;
@@ -116,7 +124,7 @@ export function WorkspaceApp() {
         {form || draft || tab === "generate" ? <>
           <button className="link back-link" onClick={() => selectSurvey(surveyId)}>← {survey.name}</button>
           <div className="section-head top-head"><div><span className="pill">Form Workspace</span><h1>{draft?.title || form?.title || "Generate Form with AI"}</h1><p className="muted">{draft?.description || form?.description || "Create a form from a prompt or image."}</p></div>
-            {form && <Button onClick={() => setPdf(form)}><FileDown size={15} /> PDF</Button>}</div>
+            {form && !draft && <div className="actions form-header-actions"><Button onClick={() => void run(() => share(form))} title="Share form link"><Share2 size={15} /> Share</Button><Button onClick={() => void run(() => copy(form))} title="Copy form link"><Copy size={15} /> Copy link</Button><a className="btn btn-secondary" href={`/form/${form.surveyId}/${form.id}`} target="_blank" rel="noreferrer" title="Open form in a new tab"><ExternalLink size={15} /> Open</a><Button onClick={() => setPdf(form)}><FileDown size={15} /> PDF</Button></div>}</div>
           {form && !draft && <nav className="tabs">
             {([["responses", "Responses"], ["builder", "Form Builder"], ["report", "AI Report"]] as const).map(([key, label]) =>
               <button key={key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>{label}</button>)}
@@ -185,9 +193,11 @@ export function WorkspaceApp() {
       <div className="actions"><Button onClick={() => setModal(null)}>Cancel</Button><Button variant="danger" disabled={busy} onClick={() => void run(async () => {
         await api(`${deleteTarget.kind}/${deleteTarget.id}`, "DELETE"); await refresh(); setFormId(""); setTab("forms"); setModal(null);
       })}>Delete</Button></div></Modal>}
+    <button className="documents-shortcut" aria-label="Open documents" title="Documents" onClick={() => setDocumentsOpen(true)}><Files size={19} /></button>
+    {documentsOpen && <DocumentSidebar close={() => setDocumentsOpen(false)} />}
     {pdf && <PdfStudio form={pdf} onClose={() => setPdf(undefined)} />}
   </div>;
 }
 function Brand() {
-  return <span className="brand"><span className="brand-icon"><BarChart3 size={21} /></span><span><strong>FormSight <em>AI</em></strong><small>Enterprise Analytics</small></span></span>;
+  return <span className="brand"><span className="brand-icon"><BarChart3 size={21} /></span><span><strong>See Through</strong><small>Enterprise Analytics</small></span></span>;
 }

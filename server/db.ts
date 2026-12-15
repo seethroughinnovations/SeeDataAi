@@ -35,6 +35,11 @@ export function db(): DatabaseSync {
       COMMIT;
     `);
   }
+  if (!database.prepare("SELECT version FROM migrations WHERE version = 2").get()) {
+    database.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE documents (id TEXT PRIMARY KEY, title TEXT NOT NULL, blocks TEXT NOT NULL, version INTEGER NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL);
+      INSERT INTO migrations VALUES (2); COMMIT;`);
+  }
   connection = database;
   if (process.env.NODE_ENV === "development" && !database.prepare("SELECT value FROM settings WHERE key = 'demo-seeded'").get()) {
     transaction(() => {

@@ -5,7 +5,7 @@ import "@fontsource/inter/600.css";
 import "@fontsource/inter/700.css";
 import "./globals.css";
 
-export const metadata = { title: "FormSight AI — Enterprise Analytics", description: "Survey and analytics workspace" };
+export const metadata = { title: "See Through — Survey Analytics", description: "Survey and analytics workspace" };
 export default function RootLayout({ children }: { children: ReactNode }) {
   return <html lang="en"><body>{children}</body></html>;
 }

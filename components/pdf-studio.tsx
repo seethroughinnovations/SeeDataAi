@@ -5,7 +5,7 @@ import { Button, Modal } from "./ui";
 
 export function PdfStudio({ form, response, onClose }: { form: Form; response?: ResponseRecord; onClose: () => void }) {
   const [paper, setPaper] = useState<"a4" | "letter">("a4");
-  const [org, setOrg] = useState("FormSight Enterprise");
+  const [org, setOrg] = useState("See Through");
   const [metadata, setMetadata] = useState(true);
   const [signature, setSignature] = useState(true);
   const [instructions, setInstructions] = useState(true);

@@ -55,3 +55,12 @@ export interface ReportData {
 }
 export interface Report { id: string; surveyId: string; formId: string | null; generatedAt: string; responseCount: number; data: ReportData }
 export interface Workspace { surveys: Survey[]; forms: Form[]; reports: Record<string, Report>; counts: Record<string, number> }
+
+export interface DocumentBlock {
+  id: string; type: "text" | "table" | "chart" | "stat"; title: string; text: string;
+  style?: "paragraph" | "heading" | "bullet";
+  stat?: { value: string; context: string; delta: string; sentiment: string };
+  headers?: string[]; rows?: string[][];
+  chart?: { type: string; labels: string[]; values: number[]; metricLabel: string };
+}
+export interface WorkspaceDocument { id: string; title: string; blocks: DocumentBlock[]; version: number; createdAt: string; updatedAt: string }

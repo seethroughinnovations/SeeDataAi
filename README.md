@@ -1,6 +1,6 @@
-# FormSight AI
+# See Through
 
-FormSight is a single Vinext application with a React dashboard, public questionnaires, integrated API routes, SQLite persistence, and server-side Gemini generation.
+See Through is a single Vinext application with a React dashboard, public questionnaires, integrated API routes, SQLite persistence, and server-side Gemini generation.
 
 ## Local development
 
