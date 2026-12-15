@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { BarChart3, CheckCircle2, Copy, ExternalLink, FileBarChart, FileDown, FileSpreadsheet, FolderPlus, LogOut, Menu, Plus, Sparkles, Table2, Trash2, X } from "lucide-react";
 import { api } from "../lib/api";
-import type { Form, Survey, Workspace } from "../lib/types";
+import type { Form, ReportType, Survey, Workspace } from "../lib/types";
 import { Button, Modal } from "./ui";
 import { FormEditor, newField } from "./editor";
 import { PdfStudio } from "./pdf-studio";
@@ -82,9 +82,9 @@ export function WorkspaceApp() {
     await navigator.clipboard.writeText(`${window.location.origin}/form/${f.surveyId}/${f.id}`);
     setNotice("Form link copied.");
   }
-  function generateReport() {
+  function generateReport(reportType: ReportType) {
     void run(async () => {
-      await api("ai/report", "POST", { surveyId, formId: formId || null });
+      await api("ai/report", "POST", { surveyId, formId: formId || null, reportType });
       await refresh(); setNotice("AI report generated.");
     });
   }

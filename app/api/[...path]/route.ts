@@ -134,7 +134,7 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
         return json({ count: answers.length });
       }
       if (id === "report") {
-        const input = z.object({ surveyId: z.string(), formId: z.string().nullable() }).parse(await body());
+        const input = z.object({ surveyId: z.string(), formId: z.string().nullable(), reportType: z.enum(["descriptive", "inferential", "qualitative", "quantitative"]).default("descriptive") }).parse(await body());
         const workspace = repo.workspace();
         if (!workspace.surveys.some(s => s.id === input.surveyId)) fail(404, "Survey not found.");
         const forms = workspace.forms.filter(f => f.surveyId === input.surveyId && (!input.formId || f.id === input.formId));
@@ -147,7 +147,7 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
         });
         const count = dataset.reduce((sum, f) => sum + f.total, 0);
         if (!count) fail(400, "Collect responses before generating a report.");
-        const data = await generateReport(dataset);
+        const data = await generateReport(dataset, input.reportType);
         const report = { id: input.formId ? `form_${input.formId}` : `survey_${input.surveyId}`, ...input,
           generatedAt: new Date().toISOString(), responseCount: count, data };
         repo.saveReport(report);

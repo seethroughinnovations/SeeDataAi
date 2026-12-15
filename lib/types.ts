@@ -27,6 +27,13 @@ export interface Form {
   version: number;
 }
 export type Answer = string | number | string[];
+export const reportTypes = {
+  descriptive: "Descriptive Statistical Analysis",
+  inferential: "Inferential Statistical Analysis",
+  qualitative: "Qualitative Report",
+  quantitative: "Quantitative Report",
+} as const;
+export type ReportType = keyof typeof reportTypes;
 export interface ResponseRecord {
   id: string;
   surveyId: string;
@@ -36,6 +43,7 @@ export interface ResponseRecord {
   fields?: Field[];
 }
 export interface ReportData {
+  reportType?: ReportType;
   reportTitle: string;
   subtitle: string;
   executiveSummary: string;
