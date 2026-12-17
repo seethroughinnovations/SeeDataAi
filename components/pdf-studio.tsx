@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { Form, ResponseRecord } from "../lib/types";
-import { Button, Modal } from "./ui";
+import { Button, Modal, SelectBox } from "./ui";
 
 export function PdfStudio({ form, response, onClose }: { form: Form; response?: ResponseRecord; onClose: () => void }) {
   const [paper, setPaper] = useState<"a4" | "letter">("a4");
@@ -24,13 +24,14 @@ export function PdfStudio({ form, response, onClose }: { form: Form; response?: 
       const wrapped: string[] = doc.splitTextToSize(value || " ", width - 32);
       for (const line of wrapped) { space(7); doc.text(line, 16, y); y += size * 0.45; }
     };
-    doc.setTextColor(3, 105, 161); text(org, 11);
-    doc.setTextColor(15, 23, 42); text(form.title, 19); text(form.description, 10); y += 5;
+    doc.setTextColor(75, 75, 75); text(org, 11);
+    doc.setTextColor(17, 17, 17); text(form.title, 19); text(form.description, 10); y += 5;
     if (metadata) { text("Respondent: ____________________    Date: ______________", 10); y += 5; }
     if (instructions && !response) { text("Complete the questions below. Required questions are marked *.", 10); y += 4; }
     const fields = response?.fields || form.fields;
     fields.forEach((f, i) => {
-      space(18); text(`${i + 1}. ${f.label}${f.required ? " *" : ""}`, 12);
+      space(f.helpText ? 26 : 18); text(`${i + 1}. ${f.label}${f.required ? " *" : ""}`, 12);
+      if (f.helpText) text(f.helpText, 10);
       if (response) {
         const value = response.answers[f.id];
         text(["image", "images"].includes(f.type) && value ? "Image available in response details" : Array.isArray(value) ? value.join(", ") : String(value ?? "—"), 10);
@@ -54,18 +55,18 @@ export function PdfStudio({ form, response, onClose }: { form: Form; response?: 
   }
   return <Modal title="Printable Form & PDF Studio" onClose={onClose} wide>
     <div className="editor-grid"><div className="stack-sm">
-      <label className="field-label">Paper size<select value={paper} onChange={e => setPaper(e.target.value as typeof paper)}><option value="a4">A4</option><option value="letter">Letter</option></select></label>
+      <label className="field-label">Paper size<SelectBox label="Paper size" value={paper} onChange={value => setPaper(value as typeof paper)} options={[{ value: "a4", label: "A4" }, { value: "letter", label: "Letter" }]} /></label>
       <label className="field-label">Organization<input value={org} onChange={e => setOrg(e.target.value)} /></label>
       <label className="check"><input type="checkbox" checked={metadata} onChange={e => setMetadata(e.target.checked)} /> Respondent information</label>
       <label className="check"><input type="checkbox" checked={instructions} onChange={e => setInstructions(e.target.checked)} /> Instructions</label>
       <label className="check"><input type="checkbox" checked={signature} onChange={e => setSignature(e.target.checked)} /> Signature block</label>
-      <label className="field-label">Writing lines<select value={lines} onChange={e => setLines(Number(e.target.value))}>{[3,4,5,6,8].map(n => <option key={n}>{n}</option>)}</select></label>
+      <label className="field-label">Writing lines<SelectBox label="Writing lines" value={String(lines)} onChange={value => setLines(Number(value))} options={[3,4,5,6,8].map(n => ({ value: String(n), label: String(n) }))} /></label>
       <Button variant="primary" onClick={() => void download()}>Download PDF</Button>
       <Button onClick={() => void download(true)}>Print PDF</Button>
     </div><div className="paper"><span className="eyebrow">{org}</span><h2>{form.title}</h2><p>{form.description}</p>
       {metadata && <p>Respondent: __________ Date: ______</p>}
       {instructions && !response && <p>Complete the questions below.</p>}
-      {(response?.fields || form.fields).map((f, i) => <div className="paper-field" key={f.id}><strong>{i + 1}. {f.label}</strong>
+      {(response?.fields || form.fields).map((f, i) => <div className="paper-field" key={f.id}><strong>{i + 1}. {f.label}</strong>{f.helpText && <p>{f.helpText}</p>}
         {response ? <p>{(["image", "images"].includes(f.type) && response.answers[f.id] ? "Image available in response details" : String(response.answers[f.id] ?? "—"))}</p> : <p>{f.options && ["select","radio","checkbox"].includes(f.type) ? f.options.join(" · ") : "________________________"}</p>}</div>)}
       {signature && <p>Signature: __________________</p>}
     </div></div>

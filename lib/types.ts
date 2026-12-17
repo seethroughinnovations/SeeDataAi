@@ -12,6 +12,7 @@ export interface Field {
   defaultMode?: "fixed" | "open_date";
   defaultValue?: Answer;
   placeholder?: string;
+  helpText?: string;
   options?: string[];
   visibility?: { match: "all" | "any"; conditions: Condition[] };
   stepVisibility?: { match: "all" | "any"; conditions: Condition[] };

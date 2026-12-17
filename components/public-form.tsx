@@ -1,48 +1,117 @@
 "use client";
-import { useEffect, useState } from "react";
-import { BarChart3, CheckCircle2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CheckCircle2 } from "lucide-react";
 import { api } from "../lib/api";
 import type { Answer, Form } from "../lib/types";
 import { Button } from "./ui";
 import { visibleFieldIds } from "../lib/conditions";
-import { initialAnswers, reconcileAnswers, stepError, stepOf, visibleSteps } from "../lib/form-flow";
+import { initialAnswers, reconcileAnswers, stepIssue, stepOf, visibleSteps } from "../lib/form-flow";
 import { FieldInput } from "./field-input";
 
 export function PublicForm({ surveyId, formId }: { surveyId: string; formId: string }) {
   const [form, setForm] = useState<Form>();
-  const [answers, setAnswers] = useState<Record<string, Answer>>({});
-  const [openedAt, setOpenedAt] = useState(() => new Date());
-  const [stepIndex, setStepIndex] = useState(0);
   const [error, setError] = useState("");
-  const [done, setDone] = useState(false);
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
+    let active = true;
+    setForm(undefined); setError("");
     api<Form>(`public/${encodeURIComponent(formId)}`).then(f => {
       if (f.surveyId !== surveyId) throw new Error("Form not found.");
-      const now = new Date(); setOpenedAt(now); setAnswers(initialAnswers(f.fields, now)); setStepIndex(0); setForm(f);
-    }).catch(e => setError(e.message));
+      if (active) setForm(f);
+    }).catch(e => active && setError(e.message));
+    return () => { active = false; };
   }, [surveyId, formId]);
+  return <main className="public-page"><div className="public-card">
+    <div className="public-brand"><span className="brand-icon"><img src="/icon-logo.png" alt="" width={28} height={28} /></span>See Through</div>
+    {form ? <Questionnaire key={form.id} form={form} live /> : error ?
+      <div className="stack"><h1>Form unavailable</h1><p role="alert">{error}</p><Button onClick={() => location.reload()}>Try again</Button></div> : "Loading form…"}
+  </div></main>;
+}
+
+export function Questionnaire({ form, live = false, target }: { form: Form; live?: boolean; target?: { id: string } }) {
+  const opened = useRef(new Date());
+  const previous = useRef(form.fields);
+  const [answers, setAnswers] = useState<Record<string, Answer>>(() => initialAnswers(form.fields, opened.current));
+  const [step, setStep] = useState(1);
+  const [error, setError] = useState("");
+  const [invalid, setInvalid] = useState("");
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const steps = visibleSteps(form.fields, answers);
+  const current = steps.includes(step) ? step : steps[0];
+  const index = steps.indexOf(current);
+  const visible = visibleFieldIds(form.fields, answers);
+  const fields = form.fields.filter(f => !f.hidden && stepOf(f) === current && visible.has(f.id));
+
+  useEffect(() => {
+    const before = previous.current;
+    if (before === form.fields) return;
+    previous.current = form.fields;
+    setDone(false); setError(""); setInvalid("");
+    setAnswers(old => {
+      const next = initialAnswers(form.fields, opened.current);
+      for (const f of form.fields) {
+        const prior = before.find(p => p.id === f.id);
+        const value = old[f.id];
+        if (!prior || prior.type !== f.type || prior.hidden !== f.hidden || value === undefined ||
+          prior.defaultMode !== f.defaultMode || JSON.stringify(prior.defaultValue) !== JSON.stringify(f.defaultValue)) continue;
+        if (f.type === "checkbox" && Array.isArray(value)) next[f.id] = value.filter(v => f.options?.includes(v));
+        else if (!["select","radio"].includes(f.type) || f.options?.includes(String(value))) next[f.id] = value;
+      }
+      return reconcileAnswers(form.fields, next, opened.current, old);
+    });
+  }, [form.fields]);
+  useEffect(() => {
+    if (!target) return;
+    const field = form.fields.find(f => f.id === target.id);
+    if (!field) return;
+    setDone(false); setStep(stepOf(field)); setError(""); setInvalid("");
+    requestAnimationFrame(() => document.getElementById("preview-" + target.id)?.focus());
+  }, [target]);
+  function navigate(next: number) {
+    setStep(next); setError(""); setInvalid("");
+    requestAnimationFrame(() => root.current?.focus());
+  }
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!form) return;
-    const steps = visibleSteps(form.fields, answers);
-    const errorMessage = stepError(form.fields, answers, steps[stepIndex] || 1);
-    if (errorMessage) { setError(errorMessage); return; }
+    if (busy || !current) return;
+    const issue = stepIssue(form.fields, answers, current);
+    if (issue) {
+      const {id,message}=issue;
+      setInvalid(id || ""); setError(message);
+      requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus());
+      return;
+    }
     setError("");
-    if (stepIndex < steps.length - 1) { setStepIndex(stepIndex + 1); return; }
+    if (index < steps.length - 1) return navigate(steps[index + 1]);
     setBusy(true);
-    try { await api(`public/${form.id}`, "POST", { answers: reconcileAnswers(form.fields, answers, openedAt), version: form.version }); setDone(true); }
-    catch (e) { setError((e as Error).message); }
+    try {
+      if (live) await api(`public/${form.id}`, "POST", { answers: reconcileAnswers(form.fields, answers, opened.current), version: form.version });
+      setDone(true); root.current?.focus();
+    } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
-  const steps = form ? visibleSteps(form.fields, answers) : [];
-  const visible = form ? visibleFieldIds(form.fields, answers) : new Set<string>();
-  return <main className="public-page"><div className="public-card"><div className="public-brand"><BarChart3 size={20} /> See Through</div>
-    {error && <p className="error" role="alert">{error}</p>}
-    {done ? <div className="empty"><CheckCircle2 size={40} className="green" /><h2>Response submitted</h2><p>Thank you for sharing your feedback.</p><Button onClick={() => { const now = new Date(); setDone(false); setOpenedAt(now); setAnswers(initialAnswers(form!.fields, now)); setStepIndex(0); }}>Submit another response</Button></div>
-      : form ? <form onSubmit={submit}><h1>{form.title}</h1><p className="muted">{form.description}</p>
-        {steps.length > 1 && <div className="step-progress" aria-label={`Step ${stepIndex + 1} of ${steps.length}`}><span>Step {stepIndex + 1} of {steps.length}</span><div><i style={{ width: `${(stepIndex + 1) / steps.length * 100}%` }} /></div></div>}
-        {form.fields.filter(f => !f.hidden && stepOf(f) === (steps[stepIndex] || 1) && visible.has(f.id)).map(f => <div className="public-field" key={f.id}><div className="field-label">{f.label} {f.required && <span className="red">*</span>}</div><FieldInput field={f} value={answers[f.id]} onChange={v => setAnswers(old => reconcileAnswers(form.fields, { ...old, [f.id]: v }, openedAt, old))} /></div>)}
-        <div className="actions step-actions">{stepIndex > 0 && <Button onClick={() => { setError(""); setStepIndex(stepIndex - 1); }}>Back</Button>}<Button type="submit" variant="primary" disabled={busy}>{busy ? "Submitting…" : stepIndex < steps.length - 1 ? "Next" : "Submit response"}</Button></div>
-      </form> : !error && <p>Loading form…</p>}</div></main>;
+  return <div className="questionnaire" ref={root} tabIndex={-1}>
+    {done ? <div className="empty" role="status"><CheckCircle2 size={32}/><h2>{live ? "Response submitted" : "Preview complete"}</h2>
+      <p>{live ? "Thank you for sharing your feedback." : "No answers were saved."}</p>
+      <Button onClick={() => { opened.current = new Date(); setDone(false); setAnswers(initialAnswers(form.fields, opened.current)); navigate(1); }}>{live ? "Submit another response" : "Start again"}</Button></div>
+    : <form onSubmit={submit}>
+      <h1>{form.title || "Untitled form"}</h1><p className="muted">{form.description}</p>
+      {steps.length > 1 && <div className="step-progress" aria-live="polite"><span>Step {index + 1} of {steps.length}</span><div><i style={{width: (index+1)/steps.length*100+"%"}} /></div></div>}
+      {!live && target && !fields.some(f => f.id === target.id) && form.fields.some(f => f.id === target.id && stepOf(f) === step) && <p role="status">This question is hidden by its settings or the current answers. Review visibility in Manual.</p>}
+      {!fields.length && <p>No questions are visible.</p>}
+      <fieldset disabled={busy}>{fields.map(f => <div className="public-field" key={f.id} id={(live ? "live-" : "preview-")+f.id}
+        tabIndex={-1} role="group" aria-label={f.label} aria-invalid={invalid === f.id} aria-describedby={invalid === f.id ? "answer-error" : undefined}>
+        <div className="field-label">{f.label}{f.required && <span aria-label="required"> *</span>}</div>
+        {f.helpText && <p className="muted">{f.helpText}</p>}
+        <FieldInput field={f} value={answers[f.id]} onChange={v => {
+          setError(""); setInvalid(""); setAnswers(old => reconcileAnswers(form.fields, {...old,[f.id]:v}, opened.current, old));
+        }}/>
+        {invalid === f.id && <p id="answer-error" role="alert" className="error">{error}</p>}
+      </div>)}</fieldset>
+      {error && !invalid && <p className="error" role="alert">{error}</p>}
+      <div className="actions step-actions">{index > 0 && <Button disabled={busy} onClick={() => navigate(steps[index-1])}>Back</Button>}
+      <Button type="submit" variant="primary" disabled={busy || !current}>{busy ? "Submitting…" : index < steps.length-1 ? "Continue" : live ? "Submit response" : "Finish preview"}</Button></div>
+    </form>}
+  </div>;
 }

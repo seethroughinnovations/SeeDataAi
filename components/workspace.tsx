@@ -1,18 +1,20 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import { BarChart3, CheckCircle2, Copy, ExternalLink, FileBarChart, FileDown, FileSpreadsheet, Files, FolderPlus, LogOut, Menu, Plus, Share2, Sparkles, Table2, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, ClipboardList, FolderClosed, ImagePlus, Paperclip, Search, SquarePen, Copy, ExternalLink, FileBarChart, FileDown, FileSpreadsheet, FolderPlus, LogOut, Menu, Plus, Share2, Table2, Trash2, X } from "lucide-react";
 import { api } from "../lib/api";
 import type { Form, ReportType, Survey, Workspace } from "../lib/types";
-import { Button, Modal } from "./ui";
+import { Button, IconBtn, IconLink, Modal, Tip } from "./ui";
 import { FormEditor, newField } from "./editor";
 import { PdfStudio } from "./pdf-studio";
 import { ReportView, ResponseTable } from "./analytics";
-import { DocumentSidebar } from "./document-sidebar";
+import { DocumentsPage } from "./documents-page";
 
 type Tab = "forms" | "responses" | "builder" | "report" | "generate";
+type Hub = "surveys" | "documents" | "workspace";
 export function WorkspaceApp() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [data, setData] = useState<Workspace>();
+  const [hub, setHub] = useState<Hub>("surveys");
   const [surveyId, setSurveyId] = useState("");
   const [formId, setFormId] = useState("");
   const [tab, setTab] = useState<Tab>("forms");
@@ -22,7 +24,6 @@ export function WorkspaceApp() {
   const [deleteTarget, setDeleteTarget] = useState<{ kind: "surveys" | "forms"; id: string }>();
   const [pdf, setPdf] = useState<Form>();
   const [mobile, setMobile] = useState(false);
-  const [documentsOpen, setDocumentsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [password, setPassword] = useState("");
@@ -30,12 +31,82 @@ export function WorkspaceApp() {
   const [description, setDescription] = useState("");
   const [prompt, setPrompt] = useState("");
   const [image, setImage] = useState("");
-  const [drag, setDrag] = useState(false);
+  const [imageName, setImageName] = useState("");
+  const attachInput = useRef<HTMLInputElement>(null);
 
+  const firstRoute=useRef(true);
+  const [reveal,setReveal]=useState(false);
+  const searchBox = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    function focusSearch(event: KeyboardEvent) {
+      if (event.key !== "/" || event.ctrlKey || event.altKey || event.metaKey ||
+          !searchBox.current || document.querySelector('[role="dialog"]') ||
+          (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable]"))) return;
+      if (tab === "builder" || hub === "documents") return;
+      event.preventDefault();
+      requestAnimationFrame(() => searchBox.current?.focus());
+    }
+    document.addEventListener("keydown", focusSearch);
+    return () => document.removeEventListener("keydown", focusSearch);
+  }, [tab, hub]);
+  const [surveySearch,setSurveySearch]=useState("");
+  const [query,setQuery]=useState("");
+  const [published,setPublished]=useState(false);
+  const [conflict,setConflict]=useState<Form>();
+  function canLeave(){
+    return !document.querySelector('[data-dirty="true"]') || confirm("Discard unsaved changes?");
+  }
+  function routePath(nextHub: Hub, nextSurveyId: string, nextFormId: string, nextTab: Tab) {
+    if (nextHub === "documents") return "#/documents";
+    if (nextHub !== "workspace" || !nextSurveyId) return "#/surveys";
+    return ["#", nextSurveyId, nextFormId, nextTab].join("/");
+  }
+  useEffect(()=>{
+    if(!data) return;
+    function restore(){
+      if(!canLeave()){history.pushState({workspace:true},"",path);return;}
+      const parts=location.hash.replace(/^#\/?/,"").split("/");
+      const [sid,fid,view]=parts;
+      if(sid==="documents"){
+        setHub("documents");setSurveyId("");setFormId("");setDraft(undefined);setTab("forms");
+        return;
+      }
+      if(!sid || sid==="surveys"){
+        setHub("surveys");setSurveyId("");setFormId("");setDraft(undefined);setTab("forms");
+        return;
+      }
+      const selected=data?.surveys.find(s=>s.id===sid);
+      if(!selected){
+        setHub("surveys");setSurveyId("");setFormId("");setDraft(undefined);setTab("forms");
+        return;
+      }
+      const found=data?.forms.find(f=>f.surveyId===selected.id && f.id===fid);
+      setHub("workspace");setSurveyId(selected.id);setFormId(found?.id||"");setDraft(undefined);
+      setTab(view==="report"?"report":found?view==="builder"?"builder":"responses":view==="generate"?"generate":"forms");
+    }
+    const path=routePath(hub,surveyId,formId,tab);
+    const initialRoute=firstRoute.current;
+    firstRoute.current=false;
+    if(initialRoute && location.hash.startsWith("#/") && !draft){
+      history.replaceState({workspace:true},"",location.href);restore();
+    } else if(path!==location.hash){
+      if(!history.state?.workspace || location.hash.endsWith("//builder"))history.replaceState({workspace:true},"",path);
+      else history.pushState({workspace:true},"",path);
+    }
+    window.addEventListener("popstate",restore);
+    return ()=>window.removeEventListener("popstate",restore);
+  },[data,hub,surveyId,formId,tab,draft]);
+  useEffect(()=>{setQuery("");document.querySelector(".content")?.scrollTo(0,0)},[hub,surveyId,tab]);
   const refresh = useCallback(async () => {
     const next = await api<Workspace>("workspace");
     setData(next);
-    setSurveyId(old => next.surveys.some(s => s.id === old) ? old : next.surveys[0]?.id || "");
+    setSurveyId(old => {
+      if (old && !next.surveys.some(s => s.id === old)) {
+        queueMicrotask(() => setHub(current => current === "workspace" ? "surveys" : current));
+        return "";
+      }
+      return old || "";
+    });
   }, []);
   useEffect(() => {
     const legacy = window.location.hash.match(/^#\/form\/([^/]+)\/([^/]+)/);
@@ -53,8 +124,25 @@ export function WorkspaceApp() {
   const survey = data?.surveys.find(s => s.id === surveyId);
   const form = data?.forms.find(f => f.id === formId);
   const forms = data?.forms.filter(f => f.surveyId === surveyId) || [];
+  const filteredSurveys = data?.surveys.filter(s => {
+    const q = surveySearch.trim().toLowerCase();
+    if (!q) return true;
+    return (s.name + " " + s.description).toLowerCase().includes(q);
+  }) || [];
+  const matches=(f:Form)=>(f.title+" "+f.description).toLowerCase().includes(query.trim().toLowerCase());
   const count = forms.reduce((n, f) => n + (data?.counts[f.id] || 0), 0);
-  function selectSurvey(id: string) { setSurveyId(id); setFormId(""); setDraft(undefined); setTab("forms"); setMobile(false); }
+  function openSurveys() {
+    if (!canLeave()) return;
+    setNotice(""); setHub("surveys"); setSurveyId(""); setFormId(""); setDraft(undefined); setTab("forms"); setMobile(false);
+  }
+  function openDocuments() {
+    if (!canLeave()) return;
+    setNotice(""); setHub("documents"); setSurveyId(""); setFormId(""); setDraft(undefined); setTab("forms"); setMobile(false);
+  }
+  function selectSurvey(id: string) {
+    if (!canLeave()) return;
+    setNotice(""); setHub("workspace"); setSurveyId(id); setFormId(""); setDraft(undefined); setTab("forms"); setMobile(false);
+  }
   function selectForm(f: Form, target: Tab = "responses") { setFormId(f.id); setDraft(undefined); setTab(target); }
   function surveyModal(s?: Survey) {
     setEditing(s); setName(s?.name || ""); setDescription(s?.description || ""); setModal("survey");
@@ -64,8 +152,15 @@ export function WorkspaceApp() {
     setFormId(""); setTab("builder");
   }
   async function save(formToSave: Form) {
+    try {
     const result = await api<{ id: string }>(formToSave.version ? `forms/${formToSave.id}` : "forms", formToSave.version ? "PUT" : "POST", formToSave);
-    await refresh(); setDraft(undefined); setFormId(result.id); setTab("responses"); setNotice("Form saved.");
+    await refresh(); setDraft(undefined); setFormId(result.id); setTab("responses"); setNotice("Form saved."); setPublished(!formToSave.version);
+    } catch(e){
+      if((e as Error).message.includes("form changed")){
+        setConflict((await api<Workspace>("workspace")).forms.find(f=>f.id===formToSave.id));
+      }
+      throw e;
+    }
   }
   async function generate() {
     const result = await api<Pick<Form, "title" | "description" | "fields">>("ai/form", "POST", { prompt, image: image || undefined });
@@ -77,7 +172,16 @@ export function WorkspaceApp() {
       setNotice("Choose a PNG, JPEG or WebP image under 5 MB."); return;
     }
     const reader = new FileReader();
-    reader.onload = () => setImage(String(reader.result)); reader.readAsDataURL(file);
+    reader.onload = () => {
+      setImage(String(reader.result));
+      setImageName(file.name);
+    };
+    reader.readAsDataURL(file);
+  }
+  function clearImage() {
+    setImage("");
+    setImageName("");
+    if (attachInput.current) attachInput.current.value = "";
   }
   function askDelete(kind: "surveys" | "forms", id: string) { setDeleteTarget({ kind, id }); setModal("delete"); }
   async function copy(f: Form) {
@@ -102,102 +206,263 @@ export function WorkspaceApp() {
       await api("session", "POST", { password }); setSignedIn(true); await refresh(); setPassword("");
     });
   }}><Brand /><h1>Sign in to your workspace</h1><p className="muted">Access See Through.</p>
-    <label className="field-label">Admin password<input type="password" required autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
-    {notice && <p className="error" role="alert">{notice}</p>}<Button variant="primary" disabled={busy}>Sign in</Button>
+    <label className="field-label">Admin password<input autoFocus type={reveal?"text":"password"} required autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
+    <label className="check"><input type="checkbox" checked={reveal} onChange={e=>setReveal(e.target.checked)}/> Show password</label>
+    {notice && <p className="error" role="alert">{notice}</p>}<Button variant="primary" type="submit" disabled={busy}>{busy?"Signing in…":"Sign in"}</Button>
   </form></main>;
-  return <div className="shell">
+  return <div className={tab==="builder" && hub==="workspace"?"shell building":"shell"}>
     {mobile && <button className="sidebar-backdrop" aria-label="Close menu" onClick={() => setMobile(false)} />}
     <aside className={`sidebar ${mobile ? "sidebar-open" : ""}`}>
-      <div className="brand-row"><button onClick={() => selectSurvey(surveyId)}><Brand /></button><button className="icon-btn mobile-only" onClick={() => setMobile(false)} aria-label="Close menu"><X size={18} /></button></div>
-      <div className="sidebar-action"><Button variant="primary" onClick={() => surveyModal()}><FolderPlus size={17} /> New Survey</Button></div>
-      <div className="sidebar-list"><div className="section-head"><span className="field-label">Surveys</span><span className="badge">{data?.surveys.length || 0}</span></div>
-        {data?.surveys.map(s => <button className={`survey-link ${s.id === surveyId ? "selected" : ""}`} key={s.id} onClick={() => selectSurvey(s.id)}>
-          <FileSpreadsheet size={17} /><span>{s.name}</span></button>)}
+      <div className="brand-row"><button onClick={openSurveys}><Brand /></button><IconBtn className="mobile-only" tip="Close menu" onClick={() => setMobile(false)}><X size={18} /></IconBtn></div>
+      <div className="sidebar-cta">
+        <button className="btn btn-primary sidebar-primary" onClick={() => { setMobile(false); surveyModal(); }}>
+          <Plus size={16} /><span>New survey</span>
+        </button>
       </div>
-      <div className="sidebar-footer"><span><i /> SQLite connected</span><button className="icon-btn" aria-label="Sign out" onClick={() => void run(async () => {
-        await api("session", "DELETE"); setSignedIn(false); setData(undefined); setNotice("");
-      })}><LogOut size={16} /></button></div>
+      <nav className="sidebar-list sidebar-nav" aria-label="Workspace">
+        <button className="survey-link" aria-current={hub === "surveys" || hub === "workspace" ? "true" : undefined} onClick={openSurveys}>
+          <ClipboardList /><span>Surveys</span>
+        </button>
+        <button className="survey-link" aria-current={hub === "documents" ? "true" : undefined} onClick={openDocuments}>
+          <FolderClosed /><span>Documents</span>
+        </button>
+      </nav>
+      <div className="sidebar-footer"><button className="survey-link" onClick={() => void run(async () => {
+        if(!canLeave())return;setDraft(undefined);setFormId("");setTab("forms");setSurveyId("");setHub("surveys");await api("session", "DELETE"); setSignedIn(false); setData(undefined); setNotice("");
+      })}><LogOut /><span>Sign out</span></button></div>
     </aside>
     <div className="main-column">
-      <header className="mobile-header"><button className="icon-btn" onClick={() => setMobile(true)} aria-label="Open menu"><Menu size={20} /></button><Brand /></header>
-      {survey && <header className="topbar">
-        {form || draft || tab === "generate" ? <>
-          <button className="link back-link" onClick={() => selectSurvey(surveyId)}>← {survey.name}</button>
-          <div className="section-head top-head"><div><span className="pill">Form Workspace</span><h1>{draft?.title || form?.title || "Generate Form with AI"}</h1><p className="muted">{draft?.description || form?.description || "Create a form from a prompt or image."}</p></div>
+      <header className="mobile-header"><IconBtn tip="Open menu" onClick={() => setMobile(true)}><Menu size={20} /></IconBtn><Brand /></header>
+      {hub === "workspace" && survey && <header className={`topbar${tab === "generate" ? " topbar-create" : ""}`}>
+        {tab === "generate" ? <>
+          <nav className="page-crumbs" aria-label="Breadcrumb">
+            <button type="button" className="crumb-back" disabled={busy} onClick={() => selectSurvey(surveyId)} aria-label={`Back to ${survey.name}`}>
+              <ArrowLeft size={16} />
+            </button>
+            <ol className="crumb-list">
+              <li><button type="button" className="crumb-link" onClick={openSurveys}>Surveys</button></li>
+              <li aria-hidden="true" className="crumb-sep">/</li>
+              <li><button type="button" className="crumb-link" disabled={busy} onClick={() => selectSurvey(surveyId)}>{survey.name}</button></li>
+              <li aria-hidden="true" className="crumb-sep">/</li>
+              <li><span className="crumb-current" aria-current="page">Create form</span></li>
+            </ol>
+          </nav>
+          <div className="section-head top-head create-form-head">
+            <div>
+              <h1>Create form</h1>
+              <p className="muted">Create a form from a prompt or image.</p>
+            </div>
+            <Button onClick={blank}><Plus size={16} /> Start blank</Button>
+          </div>
+        </> : form || draft ? <>
+          <nav className="page-crumbs" aria-label="Breadcrumb">
+            <button type="button" className="crumb-back" disabled={busy} onClick={() => selectSurvey(surveyId)} aria-label={`Back to ${survey.name}`}>
+              <ArrowLeft size={16} />
+            </button>
+            <ol className="crumb-list">
+              <li><button type="button" className="crumb-link" onClick={openSurveys}>Surveys</button></li>
+              <li aria-hidden="true" className="crumb-sep">/</li>
+              <li><button type="button" className="crumb-link" disabled={busy} onClick={() => selectSurvey(surveyId)}>{survey.name}</button></li>
+              <li aria-hidden="true" className="crumb-sep">/</li>
+              <li><span className="crumb-current" aria-current="page">{draft?.title || form?.title || "Form"}</span></li>
+            </ol>
+          </nav>
+          <div className="section-head top-head"><div><span className="pill">Form Workspace</span><h1>{draft?.title || form?.title}</h1><p className="muted">{draft?.description || form?.description || ""}</p></div>
             {form && !draft && <div className="actions form-header-actions"><Button onClick={() => void run(() => share(form))} title="Share form link"><Share2 size={15} /> Share</Button><Button onClick={() => void run(() => copy(form))} title="Copy form link"><Copy size={15} /> Copy link</Button><a className="btn btn-secondary" href={`/form/${form.surveyId}/${form.id}`} target="_blank" rel="noreferrer" title="Open form in a new tab"><ExternalLink size={15} /> Open</a><Button onClick={() => setPdf(form)}><FileDown size={15} /> PDF</Button></div>}</div>
           {form && !draft && <nav className="tabs">
             {([["responses", "Responses"], ["builder", "Form Builder"], ["report", "AI Report"]] as const).map(([key, label]) =>
-              <button key={key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>{label}</button>)}
+              <button key={key} className={tab === key ? "active" : ""} onClick={() => {if(tab!==key && canLeave()){setNotice("");setTab(key)}}}>{label}</button>)}
           </nav>}
         </> : <>
+          <nav className="page-crumbs" aria-label="Breadcrumb">
+            <button type="button" className="crumb-back" onClick={openSurveys} aria-label="Back to all surveys">
+              <ArrowLeft size={16} />
+            </button>
+            <ol className="crumb-list">
+              <li><button type="button" className="crumb-link" onClick={openSurveys}>Surveys</button></li>
+              <li aria-hidden="true" className="crumb-sep">/</li>
+              <li><span className="crumb-current" aria-current="page">{survey.name}</span></li>
+            </ol>
+          </nav>
           <div className="section-head top-head"><div><span className="pill"><FileSpreadsheet size={12} /> Survey Workspace</span><h1>{survey.name}</h1>
-            <p className="muted">{survey.description || "Organize forms and generate consolidated executive intelligence."}</p></div>
-            <div className="actions"><Button onClick={() => surveyModal(survey)}>Edit Survey</Button><Button variant="primary" onClick={() => { setFormId(""); setTab("generate"); }}><Sparkles size={16} /> Generate Form with AI</Button></div></div>
+            <p className="muted">{survey.description || "Create forms and review responses together."}</p></div>
+            <div className="actions"><Button onClick={() => surveyModal(survey)}><SquarePen />Edit survey</Button><Button variant="primary" onClick={() => { setFormId(""); setTab("generate"); }}><Plus size={16} /> Create form</Button></div></div>
           <nav className="tabs"><button className={tab === "forms" ? "active" : ""} onClick={() => setTab("forms")}><FileSpreadsheet size={16} /> Forms <span className="badge">{forms.length}</span></button>
-            <button className={tab === "report" ? "active" : ""} onClick={() => setTab("report")}><FileBarChart size={16} /> Survey AI Report <span className="pill">{count} total resp</span></button></nav>
+            <button className={tab === "report" ? "active" : ""} onClick={() => setTab("report")}><FileBarChart size={16} /> Survey report <span className="pill">{count} responses</span></button></nav>
         </>}
       </header>}
       <main className="content"><div className="content-inner">
-        {notice && <div className="notice" role="status">{notice}<button className="icon-btn" onClick={() => setNotice("")} aria-label="Dismiss"><X size={16} /></button></div>}
-        {!data ? <p>Loading workspace…</p> : !survey ? <div className="panel empty"><div className="empty-icon"><FolderPlus /></div><h2>No surveys yet</h2><Button variant="primary" onClick={() => surveyModal()}>New Survey</Button></div>
-          : tab === "generate" ? <div className="panel stack"><span className="eyebrow">AI Form Generator</span><h2>Describe your form</h2>
-            <label className="field-label">Form requirements<textarea rows={6} value={prompt} placeholder="Describe the audience, purpose and questions…" onChange={e => setPrompt(e.target.value)} /></label>
-            <div className={`dropzone ${drag ? "selected" : ""}`} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
-              onDrop={e => { e.preventDefault(); setDrag(false); loadImage(e.dataTransfer.files[0]); }}>
-              <label>Upload or drop a form image<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => loadImage(e.target.files?.[0])} /></label>
-              {image && <><img src={image} alt="Attached form" /><Button onClick={() => setImage("")}>Remove image</Button></>}
+        {notice && <div className="notice" role="status">{notice}<IconBtn tip="Dismiss" onClick={() => setNotice("")}><X size={16} /></IconBtn></div>}
+        {!data ? notice?<Button onClick={()=>void run(refresh)}>Retry</Button>:<p>Loading workspace…</p>
+          : hub === "documents" ? <DocumentsPage />
+          : hub === "surveys" ? <div className="stack page-stack">
+            <div className="section-head top-head page-head">
+              <div>
+                <h1>Surveys</h1>
+                <p className="muted">Open a survey to manage forms, responses, and reports.</p>
+              </div>
+              <Button variant="primary" onClick={() => surveyModal()}><Plus size={16} /> New survey</Button>
             </div>
-            <div className="actions"><Button onClick={() => selectSurvey(surveyId)}>Cancel</Button><Button variant="primary" disabled={busy || (!prompt.trim() && !image)} onClick={() => void run(generate)}><Sparkles size={16} /> {busy ? "Generating…" : "Generate Draft"}</Button>
-              <Button onClick={blank}>Build manually</Button></div></div>
+            {!!data.surveys.length && <label className="page-search">
+              <Search size={16} aria-hidden="true" />
+              <input ref={searchBox} type="search" aria-label="Search surveys" aria-keyshortcuts="/"
+                placeholder="Search surveys" value={surveySearch} onChange={e => setSurveySearch(e.target.value)} />
+              {!surveySearch && <kbd>/</kbd>}
+            </label>}
+            {!data.surveys.length ? (
+              <div className="panel empty"><div className="empty-icon"><FolderPlus /></div><h2>Create your first survey</h2><p>A survey groups related forms and their responses.</p><Button variant="primary" onClick={() => surveyModal()}>New Survey</Button></div>
+            ) : !filteredSurveys.length ? (
+              <p>No matching surveys. <button className="link" onClick={() => setSurveySearch("")}>Clear search</button></p>
+            ) : (
+              <div className="cards-grid">
+                {filteredSurveys.map(s => {
+                  const surveyForms = data.forms.filter(f => f.surveyId === s.id);
+                  const responses = surveyForms.reduce((n, f) => n + (data.counts[f.id] || 0), 0);
+                  return (
+                    <article className="panel resource-card survey-card" key={s.id}>
+                      <div className="card-meta">
+                        <span className="badge">{surveyForms.length} {surveyForms.length === 1 ? "form" : "forms"}</span>
+                        <span className="badge green-badge">{responses} {responses === 1 ? "response" : "responses"}</span>
+                        <IconBtn className="card-icon-btn" tip="Edit survey" onClick={() => surveyModal(s)}>
+                          <SquarePen size={15} />
+                        </IconBtn>
+                      </div>
+                      <button className="card-title" onClick={() => selectSurvey(s.id)}>{s.name}</button>
+                      <p className="muted card-desc">{s.description || "No description provided."}</p>
+                      <div className="card-footer">
+                        <Button variant="primary" onClick={() => selectSurvey(s.id)}>Open survey</Button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          : !survey ? <div className="panel empty"><div className="empty-icon"><FolderPlus /></div><h2>Create your first survey</h2><p>A survey groups related forms and their responses.</p><Button variant="primary" onClick={() => surveyModal()}>New Survey</Button></div>
+          : tab === "generate" ? <div className="create-form-ai">
+            <div className="create-form-hero">
+              <h2>Prompt your form into shape</h2>
+              <p className="muted">Describe the audience and questions, or attach a form image — then generate a draft.</p>
+            </div>
+            <div
+              className="ai-composer"
+              onDragOver={e => e.preventDefault()}
+              onDrop={e => { e.preventDefault(); loadImage(e.dataTransfer.files[0]); }}
+            >
+              {(image || imageName) && (
+                <div className="ai-composer-files">
+                  <span className="ai-file-chip">
+                    <ImagePlus size={14} />
+                    <span>{imageName || "1 image"}</span>
+                    <button type="button" className="ai-file-remove" aria-label="Remove attachment" onClick={clearImage}><X size={12} /></button>
+                  </span>
+                </div>
+              )}
+              <textarea
+                className="ai-composer-input"
+                rows={4}
+                value={prompt}
+                placeholder="Describe the audience, purpose and questions…"
+                onChange={e => setPrompt(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    if (!busy && (prompt.trim() || image)) void run(generate);
+                  }
+                }}
+              />
+              <div className="ai-composer-bar">
+                <div className="ai-composer-tools">
+                  <Tip label="Attach form image">
+                    <button type="button" className="ai-tool-btn" aria-label="Attach form image" disabled={busy} onClick={() => attachInput.current?.click()}>
+                      <Paperclip size={18} />
+                    </button>
+                  </Tip>
+                  <input
+                    ref={attachInput}
+                    className="sr-only"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={e => loadImage(e.target.files?.[0])}
+                  />
+                </div>
+                <Tip label={busy ? "Generating…" : "Generate draft"}>
+                  <button
+                    type="button"
+                    className="ai-send-btn"
+                    aria-label="Generate draft"
+                    disabled={busy || (!prompt.trim() && !image)}
+                    onClick={() => void run(generate)}
+                  >
+                    <ArrowRight size={18} />
+                  </button>
+                </Tip>
+              </div>
+            </div>
+          </div>
           : tab === "builder" && (draft || form) ? <FormEditor key={draft?.id || form?.id || "draft"} initial={(draft || form)!} busy={busy} onSave={f => void run(() => save(f))} />
           : tab === "responses" && form ? <ResponseTable key={form.id} form={form} onAction={work => void run(work)} refresh={() => void refresh()} />
-          : tab === "report" ? <ReportView report={data.reports[form ? `form_${form.id}` : `survey_${surveyId}`]} count={form ? data.counts[form.id] || 0 : count} generate={generateReport} busy={busy} />
+          : tab === "report" ? <><p className="muted">Reports use up to 60 recent responses per form. Review before sharing.</p><ReportView report={data.reports[form ? `form_${form.id}` : `survey_${surveyId}`]} count={form ? data.counts[form.id] || 0 : count} generate={generateReport} busy={busy} /></>
           : <div className="stack">
-            <div className="kpi-grid">
-              {[["Active Forms", forms.length, "Independent shareable questionnaires", FileSpreadsheet], ["Collected Responses", count, "Responses across this survey", CheckCircle2],
-                ["Saved AI Reports", Object.values(data.reports).filter(r => r.surveyId === surveyId).length, "Form and consolidated executive briefs", Sparkles]].map(([label, value, caption, Icon], i) => {
-                const Symbol = Icon as typeof Sparkles;
-                return <div className="panel kpi" key={String(label)}><div className="section-head"><span className="field-label">{String(label)}</span><span className={`kpi-icon tone-${i}`}><Symbol size={18} /></span></div>
-                  <strong>{String(value)}</strong><p className="muted">{String(caption)}</p></div>;
-              })}
-            </div>
-            {forms.length ? <div className="cards-grid">{forms.map(f => <article className="panel form-card" key={f.id}>
-              <div className="section-head"><div className="actions"><span className="badge">{f.fields.length} fields</span><span className="badge green-badge">{data.counts[f.id] || 0} responses</span>
-                {data.reports[`form_${f.id}`] && <span className="badge">AI Report Ready</span>}</div>
-                <button className="icon-btn" aria-label="Delete form" onClick={() => askDelete("forms", f.id)}><Trash2 size={16} /></button></div>
-              <button className="card-title" onClick={() => selectForm(f)}>{f.title}</button><p className="muted">{f.description || "No description provided."}</p>
-              <div className="card-footer"><div className="actions"><Button variant="primary" onClick={() => selectForm(f)}><Table2 size={15} /> Table</Button>
-                <Button variant="accent" onClick={() => selectForm(f, "report")}><Sparkles size={15} /> AI Report</Button></div>
-                <div className="actions"><Button onClick={() => setPdf(f)}><FileDown size={15} /> PDF</Button>
-                  <Button onClick={() => void run(() => copy(f))}><Copy size={14} /> Copy Link</Button>
-                  <a className="btn btn-accent" href={`/form/${f.surveyId}/${f.id}`} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Open</a></div></div>
-            </article>)}</div> : <div className="panel empty"><div className="empty-icon"><Sparkles size={24} /></div><h2>No forms in this survey yet</h2>
+            {!!forms.length && <div className="section-head"><input className="form-search" type="search" aria-label="Search forms" placeholder="Search forms" value={query} onChange={e=>setQuery(e.target.value)}/><Button onClick={blank}>Start blank</Button></div>}
+            {!!forms.length && !forms.some(matches) && <p>No matching forms. <button className="link" onClick={()=>setQuery("")}>Clear search</button></p>}
+            {forms.length ? <div className="cards-grid">{forms.filter(matches).map(f => {
+              const responseCount = data.counts[f.id] || 0;
+              return <article className="panel resource-card form-card" key={f.id}>
+              <div className="card-meta">
+                <span className="badge">{f.fields.length} {f.fields.length === 1 ? "field" : "fields"}</span>
+                <span className="badge green-badge">{responseCount} {responseCount === 1 ? "response" : "responses"}</span>
+                {data.reports[`form_${f.id}`] && <span className="badge">AI Report</span>}
+                <IconBtn className="card-icon-btn" tip="Delete form" onClick={() => askDelete("forms", f.id)}><Trash2 size={15} /></IconBtn>
+              </div>
+              <button className="card-title" onClick={() => selectForm(f)}>{f.title}</button>
+              <p className="muted card-desc">{f.description || "No description provided."}</p>
+              <div className="card-footer">
+                <div className="card-primary-actions">
+                  <Button variant="primary" onClick={() => selectForm(f)}><Table2 size={15} /> Responses</Button>
+                  <Button onClick={() => selectForm(f, "builder")}><SquarePen size={15} /> Edit</Button>
+                </div>
+                <div className="card-icon-actions">
+                  <IconBtn className="card-icon-btn" tip="AI report" onClick={() => selectForm(f, "report")}><FileBarChart size={15} /></IconBtn>
+                  <IconBtn className="card-icon-btn" tip="Export PDF" onClick={() => setPdf(f)}><FileDown size={15} /></IconBtn>
+                  <IconBtn className="card-icon-btn" tip="Copy link" onClick={() => void run(() => copy(f))}><Copy size={15} /></IconBtn>
+                  <IconLink className="card-icon-btn" tip="Open form" href={`/form/${f.surveyId}/${f.id}`} target="_blank" rel="noreferrer"><ExternalLink size={15} /></IconLink>
+                </div>
+              </div>
+            </article>;
+            })}</div> : <div className="panel empty"><div className="empty-icon"><Plus size={24} /></div><h2>No forms in this survey yet</h2>
               <p className="muted">Describe a form or upload an image to generate a questionnaire.</p>
-              <div className="actions"><Button variant="primary" onClick={() => setTab("generate")}><Sparkles size={16} /> Generate Form with AI</Button><Button onClick={blank}><Plus size={16} /> Build manually</Button></div></div>}
-            {forms.length > 0 && <Button onClick={blank}><Plus size={16} /> Build form manually</Button>}
+              <div className="actions"><Button variant="primary" onClick={() => setTab("generate")}><Plus size={16} /> Create form</Button><Button onClick={blank}><Plus size={16} /> Start blank</Button></div></div>}
+
           </div>}
       </div></main>
     </div>
-    {modal === "survey" && <Modal title={editing ? "Edit Survey" : "New Survey"} onClose={() => setModal(null)}>
-      <form className="stack" onSubmit={e => { e.preventDefault(); void run(async () => {
+    {modal === "survey" && <Modal title={editing ? "Edit survey" : "New survey"} onClose={() => setModal(null)}>
+      <form className="stack survey-form" onSubmit={e => { e.preventDefault(); void run(async () => {
         const result = await api<{ id: string }>(editing ? `surveys/${editing.id}` : "surveys", editing ? "PUT" : "POST", { name, description });
         await refresh(); selectSurvey(result.id); setModal(null);
       }); }}>
-        <label className="field-label">Survey name<input required value={name} onChange={e => setName(e.target.value)} /></label>
-        <label className="field-label">Description<textarea value={description} onChange={e => setDescription(e.target.value)} /></label>
-        <div className="actions"><Button type="submit" variant="primary" disabled={busy}>Save Survey</Button>
-          {editing && <Button type="button" variant="danger" onClick={() => askDelete("surveys", editing.id)}>Delete Survey</Button>}</div>
+        <label className="field-label">Survey name<input data-initial-focus required value={name} onChange={e => setName(e.target.value)} /></label>
+        <label className="field-label">Description (optional)<textarea value={description} onChange={e => setDescription(e.target.value)} /></label>
+        <div className="actions survey-actions">
+          {editing && <Button variant="danger" disabled={busy} onClick={() => askDelete("surveys", editing.id)}>Delete survey</Button>}
+          <Button disabled={busy} onClick={() => setModal(null)}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={busy || !name.trim()}>{busy ? "Saving…" : editing ? "Save changes" : "Create survey"}</Button>
+        </div>
       </form></Modal>}
     {modal === "delete" && deleteTarget && <Modal title="Confirm deletion" onClose={() => setModal(null)}>
-      <p>Delete this {deleteTarget.kind === "surveys" ? "survey and all its forms" : "form"} and its responses and reports? This cannot be undone.</p>
+      <p>Delete “{deleteTarget.kind==="forms"?data?.forms.find(f=>f.id===deleteTarget.id)?.title:editing?.name}” and remove this {deleteTarget.kind === "surveys" ? "survey and all its forms" : "form"} and its responses and reports? This cannot be undone.</p>
       <div className="actions"><Button onClick={() => setModal(null)}>Cancel</Button><Button variant="danger" disabled={busy} onClick={() => void run(async () => {
-        await api(`${deleteTarget.kind}/${deleteTarget.id}`, "DELETE"); await refresh(); setFormId(""); setTab("forms"); setModal(null);
+        await api(`${deleteTarget.kind}/${deleteTarget.id}`, "DELETE");
+        await refresh();
+        if (deleteTarget.kind === "surveys") { setHub("surveys"); setSurveyId(""); }
+        setFormId(""); setTab("forms"); setModal(null);
       })}>Delete</Button></div></Modal>}
-    <button className="documents-shortcut" aria-label="Open documents" title="Documents" onClick={() => setDocumentsOpen(true)}><Files size={19} /></button>
-    {documentsOpen && <DocumentSidebar close={() => setDocumentsOpen(false)} />}
+    {published && form && <Modal title="Form published" onClose={()=>setPublished(false)}><p>{form.title} is ready to share.</p><div className="actions"><Button variant="primary" onClick={()=>void run(async()=>{await copy(form);setPublished(false)})}>Copy link</Button><a className="btn" target="_blank" rel="noreferrer" href={`/form/${form.surveyId}/${form.id}`}>Open form</a></div></Modal>}
+    {conflict && <Modal title="The published form changed" onClose={()=>setConflict(undefined)}><p>Your edits are still open. Review the current version before reloading.</p><h3>{conflict.title}</h3>{conflict.fields.map(f=><p key={f.id}>{f.label} · {f.type}</p>)}<Button onClick={()=>setConflict(undefined)}>Keep editing</Button><Button onClick={()=>location.reload()}>Reload published version</Button></Modal>}
     {pdf && <PdfStudio form={pdf} onClose={() => setPdf(undefined)} />}
   </div>;
 }
 function Brand() {
-  return <span className="brand"><span className="brand-icon"><BarChart3 size={21} /></span><span><strong>See Through</strong><small>Enterprise Analytics</small></span></span>;
+  return <span className="brand"><span className="brand-icon"><img src="/icon-logo.png" alt="" width={26} height={26} /></span><strong>See Through</strong></span>;
 }

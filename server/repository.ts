@@ -50,11 +50,18 @@ export function saveForm(input: Form, id?: string) {
 export function deleteEntity(kind: "surveys" | "forms", id: string) {
   if (!db().prepare(`DELETE FROM ${kind} WHERE id = ?`).run(id).changes) fail(404, "Record not found.");
 }
-export function insertResponse(form: Form, answers: ResponseRecord["answers"]) {
+export function insertResponse(form: Form, answers: ResponseRecord["answers"], submittedAt?: string) {
   const id = randomUUID();
+  const when = submittedAt && !Number.isNaN(Date.parse(submittedAt)) ? new Date(submittedAt).toISOString() : new Date().toISOString();
   db().prepare("INSERT INTO responses VALUES (?, ?, ?, ?, ?, ?)").run(id, form.surveyId, form.id,
-    new Date().toISOString(), JSON.stringify(answers), JSON.stringify(form.fields));
+    when, JSON.stringify(answers), JSON.stringify(form.fields));
   return { id };
+}
+export function importResponses(form: Form, rows: { answers: ResponseRecord["answers"]; submittedAt?: string }[]) {
+  return transaction(() => {
+    for (const row of rows) insertResponse(form, row.answers, row.submittedAt);
+    return { count: rows.length };
+  });
 }
 export function responses(formId: string, limit: number, offset: number) {
   getForm(formId);

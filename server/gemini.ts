@@ -19,7 +19,7 @@ const formResponseSchema = {
     title: { type: "string" }, description: { type: "string" },
     fields: { type: "array", items: { type: "object", properties: {
       id: { type: "string" }, label: { type: "string" }, type: { type: "string", enum: fieldTypes },
-      required: { type: "boolean" }, placeholder: { type: "string" },
+      required: { type: "boolean" }, placeholder: { type: "string" }, helpText: { type: "string" },
       step: { type: "integer", minimum: 1, maximum: 50 }, hidden: { type: "boolean" },
       defaultMode: { type: "string", enum: ["fixed", "open_date"] },
       defaultValue: { anyOf: [{ type: "string" }, { type: "number" }, { type: "array", items: { type: "string" } }] },

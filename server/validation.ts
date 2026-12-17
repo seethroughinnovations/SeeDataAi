@@ -14,6 +14,7 @@ export const fieldInput = z.object({
   defaultMode: z.enum(["fixed", "open_date"]).optional(),
   defaultValue: z.union([z.string().max(20000), z.number().finite(), z.array(z.string().max(20000)).max(100)]).optional(),
   placeholder: z.string().max(500).optional(),
+  helpText: z.string().max(500).optional(),
   stepVisibility: z.object({ match: z.enum(["all", "any"]), conditions: z.array(z.object({ fieldId: z.string(), operator: z.enum(operators), value: z.string().max(500).optional(), valueType: z.literal("date").optional() })).min(1).max(100) }).optional(),
   visibility: z.object({ match: z.enum(["all", "any"]), conditions: z.array(z.object({ fieldId: z.string(), operator: z.enum(operators), value: z.string().max(500).optional(), valueType: z.literal("date").optional() })).min(1).max(100) }).optional(),
   options: z.array(z.string().trim().min(1).max(300)).max(100).optional(),

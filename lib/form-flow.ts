@@ -38,13 +38,13 @@ export function reconcileAnswers(fields: Field[], answers: Record<string, Answer
   for (const field of fields) if (!field.hidden && !visible.has(field.id)) delete next[field.id];
   return next;
 }
-export function stepError(fields: Field[], answers: Record<string, Answer>, step: number): string {
+export function stepIssue(fields: Field[], answers: Record<string, Answer>, step: number) {
   const visible = visibleFieldIds(fields, answers);
   for (const f of fields) {
     if (f.hidden || stepOf(f) !== step || !visible.has(f.id)) continue;
     const value = answers[f.id];
-    if (f.required && (value === undefined || value === "" || Array.isArray(value) && (!value.length || value.some(v => !v)))) return `${f.label} is required.`;
-    if (value && f.type === "date_range" && Array.isArray(value) && (value.length !== 2 || !value[0] || !value[1] || value[0] > value[1])) return `Enter a valid date range for ${f.label}.`;
+    if (f.required && (value === undefined || value === "" || Array.isArray(value) && (!value.length || value.some(v => !v)))) return {id:f.id,message:`${f.label} is required.`};
+    if (value && f.type === "date_range" && Array.isArray(value) && (value.length !== 2 || !value[0] || !value[1] || value[0] > value[1])) return {id:f.id,message:`Enter a valid date range for ${f.label}.`};
   }
-  return "";
+  return undefined;
 }

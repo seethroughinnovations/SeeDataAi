@@ -104,6 +104,34 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
       }
       if (method === "DELETE" && id) { repo.deleteEntity("forms", id); return json({ ok: true }); }
     }
+    if (resource === "responses" && id && action === "import" && method === "POST") {
+      const form = repo.getForm(id);
+      const input = z.object({
+        csv: z.string().min(1).max(2 * 1024 * 1024),
+      }).parse(await body());
+      const { parseCsv, validateResponseCsv, responseRowsFromCsv } = await import("../../../lib/csv");
+      const rowsRaw = parseCsv(input.csv.replace(/^\uFEFF/, ""));
+      if (!rowsRaw.length) fail(400, "CSV is empty.");
+      if (rowsRaw.length - 1 > 500) fail(400, "CSV can include at most 500 data rows.");
+      const check = validateResponseCsv(form, rowsRaw);
+      if (!check.ok) fail(400, check.summary);
+      let parsed;
+      try {
+        parsed = responseRowsFromCsv(form, rowsRaw);
+      } catch (error) {
+        fail(400, error instanceof Error ? error.message : "Invalid CSV rows.");
+      }
+      if (!parsed.length) fail(400, "CSV has no data rows.");
+      const softForm = { ...form, fields: form.fields.map(field => ({ ...field, required: false, hidden: field.type === "image" || field.type === "images" ? true : field.hidden })) };
+      const rows = parsed.map((row, index) => {
+        try {
+          return { answers: validateAnswers(softForm, row.answers), submittedAt: row.submittedAt };
+        } catch (error) {
+          fail(400, `Row ${index + 1}: ${error instanceof HttpError ? error.message : "invalid answers."}`);
+        }
+      });
+      return json(repo.importResponses(form, rows), 201);
+    }
     if (resource === "responses" && id && method === "GET") {
       if (action === "csv") {
         const form = repo.getForm(id);

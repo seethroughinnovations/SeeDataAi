@@ -12,7 +12,7 @@ export function FieldInput({ field, value, onChange }: { field: Field; value?: A
   const locationRequest = useRef(0);
   useEffect(() => () => { locationRequest.current++; }, []);
   const options = field.options || [];
-  if (field.type === "rating") return <div className="rating" role="group" aria-label={field.label}>{[1, 2, 3, 4, 5].map(n => <button key={n} type="button" aria-label={`Rate ${n} out of 5`} aria-pressed={value === n} onClick={() => onChange(n)}><Star size={24} fill={Number(value || 0) >= n ? "#fbbf24" : "none"} /></button>)}</div>;
+  if (field.type === "rating") return <div className="rating" role="group" aria-label={field.label}>{[1, 2, 3, 4, 5].map(n => <button key={n} type="button" aria-label={`Rate ${n} out of 5`} aria-pressed={value === n} onClick={() => onChange(n)}><Star size={24} fill={Number(value || 0) >= n ? "currentColor" : "none"} /></button>)}</div>;
   if (field.type === "select") return <Dropdown label={field.label} value={String(value ?? "")} onChange={onChange} required={field.required} options={options.map(o => ({ value: o, label: o }))} />;
   if (field.type === "radio" || field.type === "checkbox") return <div className="choices" role="group" aria-label={field.label}>{options.map((o, i) => <label key={i}><input type={field.type} name={field.id} checked={field.type === "radio" ? value === o : Array.isArray(value) && value.includes(o)} onChange={e => field.type === "radio" ? onChange(o) : onChange(e.target.checked ? [...(Array.isArray(value) ? value : []), o] : (Array.isArray(value) ? value : []).filter(v => v !== o))} />{o}</label>)}</div>;
   if (field.type === "geolocation") return <div className="location-control">
