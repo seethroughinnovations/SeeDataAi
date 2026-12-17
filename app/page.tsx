@@ -1,2 +1,5 @@
-import { WorkspaceApp } from "../components/workspace";
-export default function Page() { return <WorkspaceApp />; }
+import { redirect } from "next/navigation";
+
+export default function Page() {
+  redirect("/surveys");
+}

@@ -21,17 +21,30 @@ const documentBlock = z.object({
   if (block.type === "chart" && !block.chart) ctx.addIssue({ code: "custom", message: "Chart data is required." });
 });
 const attempts = new Map<string, { count: number; until: number }>();
+const eventAttempts = new Map<string, { count: number; until: number }>();
 function json(data: unknown, status = 200, headers?: HeadersInit) {
   return Response.json(data, { status, headers: { "Cache-Control": "no-store", ...headers } });
 }
+function clientKey(request: Request) {
+  return process.env.TRUST_PROXY === "true" ? (request.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim() : "local";
+}
 function limitLogin(request: Request) {
-  const key = process.env.TRUST_PROXY === "true" ? (request.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim() : "local";
+  const key = clientKey(request);
   const entry = attempts.get(key);
   if (!entry || entry.until < Date.now()) {
     attempts.set(key, { count: 1, until: Date.now() + 60000 });
     return;
   }
   if (++entry.count > 10) fail(429, "Too many sign-in attempts. Try again in a minute.");
+}
+function limitEvents(request: Request) {
+  const key = clientKey(request);
+  const entry = eventAttempts.get(key);
+  if (!entry || entry.until < Date.now()) {
+    eventAttempts.set(key, { count: 1, until: Date.now() + 60000 });
+    return;
+  }
+  if (++entry.count > 120) fail(429, "Too many tracking events. Try again shortly.");
 }
 async function handle(request: Request, context: { params: Promise<{ path: string[] }> }) {
   try {
@@ -64,15 +77,65 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
     }
     if (resource === "public" && id) {
       const form = repo.getForm(id);
+      if (action === "event" && method === "POST") {
+        limitEvents(request);
+        const input = z.object({
+          type: z.enum(["view", "start"]),
+          visitorKey: z.string().max(100).optional(),
+          referrer: z.string().max(500).optional(),
+          utmSource: z.string().max(100).optional(),
+          utmMedium: z.string().max(100).optional(),
+          utmCampaign: z.string().max(100).optional(),
+        }).parse(await body());
+        return json(repo.insertLinkEvent(form, {
+          ...input,
+          userAgent: request.headers.get("user-agent") || "",
+        }), 201);
+      }
       if (method === "GET") return json(form);
       if (method === "POST") {
-        const input = z.object({ answers: z.unknown(), version: z.number() }).parse(await body());
+        const input = z.object({
+          answers: z.unknown(),
+          version: z.number(),
+          visitorKey: z.string().max(100).optional(),
+          referrer: z.string().max(500).optional(),
+          utmSource: z.string().max(100).optional(),
+          utmMedium: z.string().max(100).optional(),
+          utmCampaign: z.string().max(100).optional(),
+        }).parse(await body());
         if (input.version !== form.version) fail(409, "This form changed. Reload it before submitting.");
-        return json(repo.insertResponse(form, validateAnswers(form, input.answers)), 201);
+        return json(repo.insertResponse(form, validateAnswers(form, input.answers), undefined, {
+          visitorKey: input.visitorKey,
+          referrer: input.referrer,
+          utmSource: input.utmSource,
+          utmMedium: input.utmMedium,
+          utmCampaign: input.utmCampaign,
+          userAgent: request.headers.get("user-agent") || "",
+        }), 201);
       }
     }
     if (!authenticated(request)) fail(401, "Sign in to access the workspace.");
     if (resource === "workspace" && method === "GET") return json(repo.workspace());
+    if (resource === "analytics" && id && method === "GET") {
+      const url = new URL(request.url);
+      if (action === "activity") {
+        const limit = Math.min(100, Math.max(1, Math.floor(Number(url.searchParams.get("limit")) || 25)));
+        const offset = Math.max(0, Math.floor(Number(url.searchParams.get("offset")) || 0));
+        return json(repo.linkActivity(id, {
+          limit,
+          offset,
+          search: (url.searchParams.get("search") || "").slice(0, 200),
+          from: url.searchParams.get("from") || null,
+          to: url.searchParams.get("to") || null,
+          formId: url.searchParams.get("formId") || null,
+          type: url.searchParams.get("type") || null,
+        }));
+      }
+      const rangeRaw = url.searchParams.get("range");
+      const rangeDays = rangeRaw === "all" ? null : Math.min(90, Math.max(1, Math.floor(Number(rangeRaw) || 30)));
+      const formId = url.searchParams.get("formId");
+      return json(repo.linkTracking(id, rangeDays, formId || null));
+    }
     if (resource === "documents") {
       if (!id && method === "GET") return json(repo.listDocuments());
       if (!id && method === "POST") {
@@ -203,8 +266,14 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
         const count = dataset.reduce((sum, f) => sum + f.total, 0);
         if (!count) fail(400, "Collect responses before generating a report.");
         const data = await generateReport(dataset, input.reportType);
-        const report = { id: input.formId ? `form_${input.formId}` : `survey_${input.surveyId}`, ...input,
-          generatedAt: new Date().toISOString(), responseCount: count, data };
+        const prefix = input.formId ? `form_${input.formId}` : `survey_${input.surveyId}`;
+        const report = {
+          id: `${prefix}_${input.reportType}`,
+          ...input,
+          generatedAt: new Date().toISOString(),
+          responseCount: count,
+          data,
+        };
         repo.saveReport(report);
         return json(report);
       }

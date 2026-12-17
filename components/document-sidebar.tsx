@@ -4,7 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ExternalLink, Plus, X } from "lucide-react";
 import type { DocumentBlock, WorkspaceDocument } from "../lib/types";
 import { api } from "../lib/api";
-import { Button, Tip } from "./ui";
+import { Button, Tip, toast } from "./ui";
 
 export function DocumentSidebar({ block, close }: { block?: DocumentBlock; close: () => void }) {
   const [loading, setLoading] = useState(true);
@@ -18,15 +18,28 @@ export function DocumentSidebar({ block, close }: { block?: DocumentBlock; close
   async function add(doc: WorkspaceDocument) {
     if (!block) return;
     setBusy(true); setError("");
-    try { const result = await api<WorkspaceDocument>(`documents/${doc.id}/blocks`, "POST", { block: { ...block, id: crypto.randomUUID() }, version: doc.version }); setAdded(result); await refresh(); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not add section."); try { await refresh(); } catch {} }
+    try {
+      const result = await api<WorkspaceDocument>(`documents/${doc.id}/blocks`, "POST", { block: { ...block, id: crypto.randomUUID() }, version: doc.version });
+      setAdded(result); await refresh(); toast(`Added to ${result.title}.`);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Could not add section.";
+      setError(message); toast(message, { type: "error" });
+      try { await refresh(); } catch {}
+    }
     finally { setBusy(false); }
   }
   async function create() {
     if (!title.trim()) return;
     setBusy(true); setError("");
-    try { const doc = await api<WorkspaceDocument>("documents", "POST", { title: title.trim() }); setTitle(""); setDocuments(old => [doc, ...old]); if (block) await add(doc); else setAdded(doc); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not create document."); }
+    try {
+      const doc = await api<WorkspaceDocument>("documents", "POST", { title: title.trim() });
+      setTitle(""); setDocuments(old => [doc, ...old]);
+      if (block) await add(doc);
+      else { setAdded(doc); toast(`Created ${doc.title}.`); }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Could not create document.";
+      setError(message); toast(message, { type: "error" });
+    }
     finally { setBusy(false); }
   }
   return <Dialog.Root open onOpenChange={open => !open && close()}><Dialog.Portal>

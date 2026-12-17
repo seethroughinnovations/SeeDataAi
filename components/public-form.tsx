@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { api } from "../lib/api";
 import type { Answer, Form } from "../lib/types";
-import { Button } from "./ui";
+import { Button, toast } from "./ui";
 import { visibleFieldIds } from "../lib/conditions";
 import { initialAnswers, reconcileAnswers, stepIssue, stepOf, visibleSteps } from "../lib/form-flow";
 import { FieldInput } from "./field-input";
@@ -27,9 +27,42 @@ export function PublicForm({ surveyId, formId }: { surveyId: string; formId: str
   </div></main>;
 }
 
+function visitorKey() {
+  try {
+    const key = "formsight_visitor";
+    const existing = sessionStorage.getItem(key);
+    if (existing) return existing;
+    const next = crypto.randomUUID();
+    sessionStorage.setItem(key, next);
+    return next;
+  } catch {
+    return "";
+  }
+}
+
+function trackingMeta() {
+  const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  return {
+    visitorKey: visitorKey(),
+    referrer: typeof document !== "undefined" ? document.referrer.slice(0, 500) : "",
+    utmSource: params?.get("utm_source") || undefined,
+    utmMedium: params?.get("utm_medium") || undefined,
+    utmCampaign: params?.get("utm_campaign") || undefined,
+  };
+}
+
+function trackEvent(formId: string, type: "view" | "start") {
+  void api(`public/${encodeURIComponent(formId)}/event`, "POST", { type, ...trackingMeta() }).catch(() => undefined);
+}
+
+function onceKey(formId: string, type: "view" | "start") {
+  return `formsight_${type}_${formId}`;
+}
+
 export function Questionnaire({ form, live = false, target }: { form: Form; live?: boolean; target?: { id: string } }) {
   const opened = useRef(new Date());
   const previous = useRef(form.fields);
+  const started = useRef(false);
   const [answers, setAnswers] = useState<Record<string, Answer>>(() => initialAnswers(form.fields, opened.current));
   const [step, setStep] = useState(1);
   const [error, setError] = useState("");
@@ -42,6 +75,29 @@ export function Questionnaire({ form, live = false, target }: { form: Form; live
   const index = steps.indexOf(current);
   const visible = visibleFieldIds(form.fields, answers);
   const fields = form.fields.filter(f => !f.hidden && stepOf(f) === current && visible.has(f.id));
+
+  useEffect(() => {
+    if (!live) return;
+    try {
+      const key = onceKey(form.id, "view");
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch { /* ignore */ }
+    trackEvent(form.id, "view");
+  }, [live, form.id]);
+
+  function markStarted() {
+    if (!live || started.current) return;
+    try {
+      if (sessionStorage.getItem(onceKey(form.id, "start"))) {
+        started.current = true;
+        return;
+      }
+      sessionStorage.setItem(onceKey(form.id, "start"), "1");
+    } catch { /* ignore */ }
+    started.current = true;
+    trackEvent(form.id, "start");
+  }
 
   useEffect(() => {
     const before = previous.current;
@@ -69,12 +125,14 @@ export function Questionnaire({ form, live = false, target }: { form: Form; live
     requestAnimationFrame(() => document.getElementById("preview-" + target.id)?.focus());
   }, [target]);
   function navigate(next: number) {
+    markStarted();
     setStep(next); setError(""); setInvalid("");
     requestAnimationFrame(() => root.current?.focus());
   }
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy || !current) return;
+    markStarted();
     const issue = stepIssue(form.fields, answers, current);
     if (issue) {
       const {id,message}=issue;
@@ -86,9 +144,20 @@ export function Questionnaire({ form, live = false, target }: { form: Form; live
     if (index < steps.length - 1) return navigate(steps[index + 1]);
     setBusy(true);
     try {
-      if (live) await api(`public/${form.id}`, "POST", { answers: reconcileAnswers(form.fields, answers, opened.current), version: form.version });
+      if (live) {
+        await api(`public/${form.id}`, "POST", {
+          answers: reconcileAnswers(form.fields, answers, opened.current),
+          version: form.version,
+          ...trackingMeta(),
+        });
+        toast("Response submitted.");
+      }
       setDone(true); root.current?.focus();
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) {
+      const message = (e as Error).message;
+      setError(message);
+      toast(message, { type: "error" });
+    }
     finally { setBusy(false); }
   }
   return <div className="questionnaire" ref={root} tabIndex={-1}>
@@ -105,6 +174,7 @@ export function Questionnaire({ form, live = false, target }: { form: Form; live
         <div className="field-label">{f.label}{f.required && <span aria-label="required"> *</span>}</div>
         {f.helpText && <p className="muted">{f.helpText}</p>}
         <FieldInput field={f} value={answers[f.id]} onChange={v => {
+          markStarted();
           setError(""); setInvalid(""); setAnswers(old => reconcileAnswers(form.fields, {...old,[f.id]:v}, opened.current, old));
         }}/>
         {invalid === f.id && <p id="answer-error" role="alert" className="error">{error}</p>}

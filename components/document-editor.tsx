@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowUp, ArrowDown, FileText, GripVertical, Plus, Trash2 } f
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, ResponsiveContainer, XAxis, YAxis, Tooltip, Cell } from "recharts";
 import type { DocumentBlock, WorkspaceDocument } from "../lib/types";
 import { api } from "../lib/api";
-import { chartColors as colors, Button, Tip } from "./ui";
+import { chartColors as colors, Button, Tip, toast } from "./ui";
 
 
 function InlineText({ value, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string }) {
@@ -26,24 +26,27 @@ function Chart({ block }: { block: DocumentBlock }) {
 export function DocumentEditor({ id }: { id: string }) {
   const [doc, setDoc] = useState<WorkspaceDocument>();
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   useEffect(() => { let active = true; api<WorkspaceDocument>(`documents/${id}`).then(value => { if (active) setDoc(value); }).catch(e => { if (active) setError(e.message); }); return () => { active = false; }; }, [id]);
   useEffect(() => { function beforeUnload(e: BeforeUnloadEvent) { if (dirty) e.preventDefault(); } window.addEventListener("beforeunload", beforeUnload); return () => window.removeEventListener("beforeunload", beforeUnload); }, [dirty]);
-  function update(change: (value: WorkspaceDocument) => WorkspaceDocument) { setDoc(old => old ? change(old) : old); setDirty(true); setNotice(""); }
+  function update(change: (value: WorkspaceDocument) => WorkspaceDocument) { setDoc(old => old ? change(old) : old); setDirty(true); }
   function changeBlock(index: number, patch: Partial<DocumentBlock>) { update(old => ({ ...old, blocks: old.blocks.map((block, i) => i === index ? { ...block, ...patch } : block) })); }
   function move(index: number, direction: number) { update(old => { const blocks = [...old.blocks], destination = index + direction; if (destination < 0 || destination >= blocks.length) return old; [blocks[index], blocks[destination]] = [blocks[destination], blocks[index]]; return { ...old, blocks }; }); }
   function insert(style: "paragraph" | "heading" | "bullet", index: number) { update(old => { const blocks = [...old.blocks]; blocks.splice(index, 0, { id: crypto.randomUUID(), type: "text", style, title: "", text: "" }); return { ...old, blocks }; }); }
   async function save() {
     if (!doc || busy) return;
-    setBusy(true); setError(""); setNotice("");
-    try { const saved = await api<WorkspaceDocument>(`documents/${id}`, "PUT", { title: doc.title, blocks: doc.blocks, version: doc.version }); setDoc(saved); setDirty(false); setNotice("All changes saved"); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not save document."); }
-    finally { setBusy(false); }
+    setBusy(true); setError("");
+    try {
+      const saved = await api<WorkspaceDocument>(`documents/${id}`, "PUT", { title: doc.title, blocks: doc.blocks, version: doc.version });
+      setDoc(saved); setDirty(false); toast("All changes saved");
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Could not save document.";
+      setError(message); toast(message, { type: "error" });
+    } finally { setBusy(false); }
   }
   if (!doc) return <main className="document-editor"><a href="/">← Workspace</a><p role={error ? "alert" : undefined}>{error || "Loading document…"}</p>{error && <p><a href="/">Return to the workspace to sign in or try again.</a></p>}</main>;
-  return <main className="doc-canvas"><header className="doc-topbar"><div className="doc-breadcrumb"><a href="/" aria-label="Back to workspace"><ArrowLeft size={16} /></a><span>Workspace</span><span className="doc-divider">/</span><FileText size={15} /><span className="doc-current">{doc.title || "Untitled"}</span></div><div className="doc-save"><span aria-live="polite">{busy ? "Saving…" : dirty ? "Unsaved changes" : notice || "Saved"}</span><Button variant="primary" onClick={() => void save()} disabled={busy || !dirty || !doc.title.trim()}>Save</Button></div></header>
+  return <main className="doc-canvas"><header className="doc-topbar"><div className="doc-breadcrumb"><a href="/" aria-label="Back to workspace"><ArrowLeft size={16} /></a><span>Workspace</span><span className="doc-divider">/</span><FileText size={15} /><span className="doc-current">{doc.title || "Untitled"}</span></div><div className="doc-save"><span aria-live="polite">{busy ? "Saving…" : dirty ? "Unsaved changes" : "Saved"}</span><Button variant="primary" onClick={() => void save()} disabled={busy || !dirty || !doc.title.trim()}>Save</Button></div></header>
     <div className="doc-page">{error && <p className="error" role="alert">{error}</p>}
       <fieldset className="doc-content" disabled={busy}><input aria-label="Document title" className="doc-title" maxLength={200} placeholder="Untitled" value={doc.title} onChange={e => update(old => ({ ...old, title: e.target.value }))} />
         <div className="doc-meta">{doc.blocks.length} {doc.blocks.length === 1 ? "block" : "blocks"}</div>

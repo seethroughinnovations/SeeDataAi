@@ -2,14 +2,29 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Select } from "@base-ui/react/select";
 import { Tooltip } from "@base-ui/react/tooltip";
-import { Check, ChevronDown, X } from "lucide-react";
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactElement, ReactNode } from "react";
+import { Check, ChevronDown, Sparkles, X } from "lucide-react";
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactElement, ReactNode, SVGProps } from "react";
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { useRender } from "@base-ui/react/use-render";
 import { mergeProps } from "@base-ui/react/merge-props";
 
 export const chartColors = ["#0a0a0a", "#dfff2e", "#6474ae", "#d79a32", "#a24876"];
+
+/** Sparkle mark used for AI features (icon-only or with the AI badge). */
+export function AiIcon({ size = 12, className, ...props }: SVGProps<SVGSVGElement> & { size?: number }) {
+  return <Sparkles size={size} className={twMerge("ai-icon", className)} aria-hidden="true" {...props} />;
+}
+
+/** Gradient AI badge — `label` false for icon-only. */
+export function AiBadge({ label = true, className }: { label?: boolean; className?: string }) {
+  return (
+    <span className={twMerge("badge badge-ai", !label && "badge-ai-icon", className)} aria-label="AI">
+      <AiIcon size={label ? 9 : 12} />
+      {label ? <span>AI</span> : null}
+    </span>
+  );
+}
 
 export function Button({ variant = "secondary", className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" | "success" | "accent" }) {
   // Adapted from the Coss UI button primitive.
@@ -74,6 +89,7 @@ type SelectBoxProps = {
   disabled?: boolean;
 };
 
+/** Coss UI–style select built on Base UI. Use for every dropdown in the app. */
 export function SelectBox({ value, onChange, options, placeholder = "Select an option", label, required, disabled }: SelectBoxProps) {
   const valid = options.some(option => option.value === value);
   const showPlaceholder = !options.some(option => option.value === "") && (!valid || !value || required !== undefined);
@@ -86,32 +102,43 @@ export function SelectBox({ value, onChange, options, placeholder = "Select an o
     items={items}
     disabled={disabled}
     required={required}
+    modal={false}
   >
     <div className="select-field">
       <Select.Trigger className="select-box-trigger" aria-label={label}>
         <Select.Value className="select-box-value" placeholder={placeholder} />
         <Select.Icon className="select-box-icon"><ChevronDown aria-hidden="true" /></Select.Icon>
       </Select.Trigger>
+      <Select.Portal>
+        <Select.Positioner
+          className="select-box-positioner"
+          side="bottom"
+          align="start"
+          sideOffset={4}
+          alignItemWithTrigger={false}
+          positionMethod="fixed"
+          collisionPadding={8}
+        >
+          <Select.Popup className="select-box-popup">
+            <Select.List>
+              {items.map(item => item.value === null ? null : (
+                <Select.Item key={item.value} value={item.value} className="select-box-item" label={item.label}>
+                  <span className="select-box-indicator" aria-hidden="true">
+                    <Select.ItemIndicator><Check /></Select.ItemIndicator>
+                  </span>
+                  <Select.ItemText className="select-box-item-text">{item.label}</Select.ItemText>
+                </Select.Item>
+              ))}
+            </Select.List>
+          </Select.Popup>
+        </Select.Positioner>
+      </Select.Portal>
     </div>
-    <Select.Portal>
-      <Select.Positioner className="select-box-positioner" sideOffset={4} alignItemWithTrigger={false}>
-        <Select.Popup className="select-box-popup">
-          <Select.List>
-            {items.map(item => item.value === null ? null : (
-              <Select.Item key={item.value} value={item.value} className="select-box-item" label={item.label}>
-                <span className="select-box-indicator" aria-hidden="true">
-                  <Select.ItemIndicator><Check /></Select.ItemIndicator>
-                </span>
-                <Select.ItemText className="select-box-item-text">{item.label}</Select.ItemText>
-              </Select.Item>
-            ))}
-          </Select.List>
-        </Select.Popup>
-      </Select.Positioner>
-    </Select.Portal>
   </Select.Root>;
 }
 
 export function Dropdown(props: SelectBoxProps) {
   return <SelectBox {...props} />;
 }
+
+export { toast } from "./toast";

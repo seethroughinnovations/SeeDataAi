@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ExternalLink, FileText, Plus, Search } from "lucide-react";
 import type { WorkspaceDocument } from "../lib/types";
 import { api } from "../lib/api";
-import { Button } from "./ui";
+import { Button, toast } from "./ui";
 
 export function DocumentsPage() {
   const [loading, setLoading] = useState(true);
@@ -12,7 +12,6 @@ export function DocumentsPage() {
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   async function refresh() {
     setDocuments(await api<WorkspaceDocument[]>("documents"));
@@ -30,14 +29,16 @@ export function DocumentsPage() {
 
   async function create() {
     if (!title.trim()) return;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError("");
     try {
       const doc = await api<WorkspaceDocument>("documents", "POST", { title: title.trim() });
       setTitle("");
       setDocuments(old => [doc, ...old]);
-      setNotice(`Created “${doc.title}”.`);
+      toast(`Created “${doc.title}”.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not create document.");
+      const message = e instanceof Error ? e.message : "Could not create document.";
+      setError(message);
+      toast(message, { type: "error" });
     } finally {
       setBusy(false);
     }
@@ -82,7 +83,6 @@ export function DocumentsPage() {
       )}
 
       {error && <p className="error" role="alert">{error}</p>}
-      {notice && <p className="notice" role="status">{notice}</p>}
       {loading && <p role="status">Loading documents…</p>}
 
       {!loading && !documents.length && (
