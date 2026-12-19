@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { fieldTypes, type Form, type Answer } from "../lib/types";
-import { conditionErrors, operators, visibleFieldIds } from "../lib/conditions";
-import { fail } from "./errors";
+import { fieldTypes, type Form, type Answer } from "@/lib/types";
+import { conditionErrors, operators, visibleFieldIds } from "@/lib/forms/conditions";
+import { fail } from "@/server/errors";
 
 export const surveyInput = z.object({ name: z.string().trim().min(1).max(200), description: z.string().max(4000).default("") });
 export const fieldInput = z.object({

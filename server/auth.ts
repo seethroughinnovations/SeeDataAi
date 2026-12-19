@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { db } from "./db";
+import { db } from "@/server/db";
 
 function hash(value: string) {
   return createHash("sha256").update(value).digest("hex");

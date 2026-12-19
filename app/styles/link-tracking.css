@@ -1,0 +1,50 @@
+/* Link tracking dashboard */
+.link-dashboard { gap: 18px; }
+.link-dash-head { align-items: flex-start; gap: 16px; }
+.link-dash-controls { flex-wrap: wrap; align-items: end; }
+.link-filter { min-width: 160px; gap: 6px; }
+.link-activity-explorer { gap: 14px; }
+.link-activity-filters {
+  display: grid;
+  grid-template-columns: 1.4fr repeat(4, minmax(120px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.link-activity-search { min-width: 0; }
+.link-activity-pager { align-items: center; gap: 12px; }
+.link-activity-filters .field-label input[type="date"] {
+  border: 1px solid var(--line); border-radius: 10px; background: white;
+  padding: 8px 12px; font: inherit; color: var(--ink); width: 100%;
+}
+.link-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.link-kpi { display: flex; flex-direction: column; gap: 8px; min-height: 124px; }
+.link-kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.link-kpi-icon {
+  width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
+  background: var(--primary-soft); color: var(--ink);
+}
+.link-kpi-value { font-size: 28px; letter-spacing: -.04em; line-height: 1.1; }
+.link-chart-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+.link-chart-grid-split { grid-template-columns: 1fr 1fr; }
+.link-chart-panel { min-width: 0; }
+.link-chart-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.link-chart { width: 100%; min-height: 240px; }
+.link-chart-pie { display: flex; align-items: center; justify-content: center; }
+.link-table th, .link-table td { white-space: nowrap; }
+.link-table td:first-child, .link-table th:first-child { white-space: normal; min-width: 160px; }
+.link-event-view { background: var(--tone-forms); color: #fff; }
+.link-event-start { background: var(--tone-responses); color: #fff; }
+.link-event-submit { background: var(--tone-saved); color: #fff; }
+@media (max-width: 1100px) {
+  .link-kpi-grid, .link-chart-grid, .link-chart-grid-split { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 900px) {
+  .link-activity-filters { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 720px) {
+  .link-kpi-grid, .link-chart-grid, .link-chart-grid-split { grid-template-columns: 1fr; }
+  .link-dash-controls { width: 100%; }
+  .link-filter { flex: 1; min-width: 0; }
+  .link-activity-filters { grid-template-columns: 1fr; }
+}
+

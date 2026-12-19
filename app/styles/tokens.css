@@ -1,0 +1,33 @@
+:root {
+  --ink:#111111; --secondary:#525252; --edge:#8a8a8a; --line:#e5e5e5; --canvas:#f4f4f4;
+  --primary:#111111;
+  --primary-hover:#2a2a2a;
+  --primary-active:#000000;
+  --primary-soft:#ececec;
+  --active:#e0e0e0;
+  --active-hover:#d4d4d4;
+  --teal:#1a1a1a;
+  --teal-soft:#ececec;
+  --scrim:rgb(0 0 0 / 40%);
+  /* Black/gray icons; black primary CTAs */
+  --icon-ink:#111111;
+  --icon-muted:#5a5a5a;
+  --icon-danger:#b42318;
+  --btn-outline:#111111;
+  --focus-halo:0 0 0 3px rgb(17 17 17 / 12%);
+  --tone-forms:#2563eb; --tone-forms-hover:#1d4ed8;
+  --tone-data:#0d9488; --tone-data-hover:#0f766e;
+  --tone-responses:#d97706; --tone-responses-hover:#b45309;
+  --tone-docs:#475569; --tone-docs-hover:#334155;
+  --tone-report:#7c3aed; --tone-report-hover:#6d28d9;
+  --tone-saved:#059669; --tone-saved-hover:#047857;
+  --tone-edit:#2563eb; --tone-edit-hover:#1d4ed8;
+  --tone-export:#0d9488; --tone-export-hover:#0f766e;
+  --tone-copy:#475569; --tone-copy-hover:#334155;
+  --tone-danger:#b42318; --tone-danger-hover:#912018;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--canvas);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}

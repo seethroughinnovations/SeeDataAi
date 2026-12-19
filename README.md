@@ -29,10 +29,10 @@ Run one Node process with a persistent SQLite volume. Place an HTTPS reverse pro
 
 ## Application structure
 
-- `app/` contains the dashboard, public form route, and integrated API route handlers.
-- `components/` contains reusable UI primitives, the editor, response table, report views, and PDF Studio.
-- `server/` contains authentication, validation, Gemini integration, SQLite migrations, and repositories.
-- `lib/` contains shared types and the browser API client.
+- `app/` contains the dashboard, public form route, split stylesheets, and a thin `/api/[...path]` dispatcher.
+- `components/` is grouped by domain: `ui`, `auth`, `workspace`, `forms`, `import`, `analytics`, `reports`, `documents`, and `charts`.
+- `server/` contains authentication, validation, SQLite access, HTTP helpers, per-resource API handlers, repositories, Gemini integration, and analytics.
+- `lib/` contains shared types, the browser API client, routing, form flow, CSV parse/samples, report helpers, inferential briefs, and export utilities.
 
 Form edits use version checks to prevent overwriting concurrent changes. Responses retain the question definitions used at submission. Survey and form deletion removes related records. CSV exports stream in pages. Reports use up to 60 recent responses per form and the total response count. Review generated reports before sharing them.
 
