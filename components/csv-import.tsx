@@ -71,6 +71,9 @@ export function ImportCsvModal({
   sampleName,
   sampleCsv,
   busy,
+  modes,
+  mode,
+  onMode,
   onClose,
   onImport,
 }: {
@@ -79,6 +82,9 @@ export function ImportCsvModal({
   sampleName: string;
   sampleCsv: string;
   busy?: boolean;
+  modes?: { id: string; label: string; hint: string }[];
+  mode?: string;
+  onMode?: (id: string) => void;
   onClose: () => void;
   onImport: (file: File) => Promise<void> | void;
 }) {
@@ -88,6 +94,26 @@ export function ImportCsvModal({
   return (
     <Modal title={title} onClose={onClose}>
       <div className="stack csv-import-modal">
+        {!!modes?.length && (
+          <fieldset className="csv-import-modes">
+            <legend>Import as</legend>
+            {modes.map(item => (
+              <label key={item.id} className={`csv-import-mode${mode === item.id ? " selected" : ""}`}>
+                <input
+                  type="radio"
+                  name="csv-import-mode"
+                  checked={mode === item.id}
+                  disabled={busy}
+                  onChange={() => onMode?.(item.id)}
+                />
+                <span>
+                  <strong>{item.label}</strong>
+                  <span className="muted">{item.hint}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         <p className="muted">
           {description}{" "}
           <button

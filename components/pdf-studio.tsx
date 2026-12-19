@@ -62,7 +62,7 @@ export function PdfStudio({ form, response, onClose }: { form: Form; response?: 
       <label className="check"><input type="checkbox" checked={signature} onChange={e => setSignature(e.target.checked)} /> Signature block</label>
       <label className="field-label">Writing lines<SelectBox label="Writing lines" value={String(lines)} onChange={value => setLines(Number(value))} options={[3,4,5,6,8].map(n => ({ value: String(n), label: String(n) }))} /></label>
       <Button variant="primary" onClick={() => void download()}>Download PDF</Button>
-      <Button onClick={() => void download(true)}>Print PDF</Button>
+      <Button className="btn-export" onClick={() => void download(true)}>Print PDF</Button>
     </div><div className="paper"><span className="eyebrow">{org}</span><h2>{form.title}</h2><p>{form.description}</p>
       {metadata && <p>Respondent: __________ Date: ______</p>}
       {instructions && !response && <p>Complete the questions below.</p>}

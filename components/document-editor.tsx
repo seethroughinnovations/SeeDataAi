@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useRef, useState, type TextareaHTMLAttributes } from "react";
 import { ArrowLeft, ArrowUp, ArrowDown, FileText, GripVertical, Plus, Trash2 } from "lucide-react";
-import { BarChart, Bar, LineChart, Line, PieChart, Pie, ResponsiveContainer, XAxis, YAxis, Tooltip, Cell } from "recharts";
 import type { DocumentBlock, WorkspaceDocument } from "../lib/types";
 import { api } from "../lib/api";
-import { chartColors as colors, Button, Tip, toast } from "./ui";
+import { Button, Tip, toast } from "./ui";
+import { ReportChartView } from "./report-chart";
 
 
 function InlineText({ value, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string }) {
@@ -15,13 +15,7 @@ function InlineText({ value, ...props }: TextareaHTMLAttributes<HTMLTextAreaElem
 function Chart({ block }: { block: DocumentBlock }) {
   const chart = block.chart;
   if (!chart) return null;
-  const points = chart.labels.map((label, i) => ({ label, value: chart.values[i] ?? 0 }));
-  const type = chart.type.toLowerCase();
-  return <div className="chart document-chart" aria-label={`${block.title} chart`}><ResponsiveContainer width="100%" height="100%">
-    {type === "doughnut" || type === "pie" ? <PieChart><Pie data={points} dataKey="value" nameKey="label" innerRadius={45} outerRadius={85}>{points.map((_, i) => <Cell key={i} fill={colors[i % colors.length]} />)}</Pie><Tooltip /></PieChart>
-      : type === "line" ? <LineChart data={points}><XAxis dataKey="label" /><YAxis /><Tooltip /><Line dataKey="value" stroke={colors[0]} /></LineChart>
-      : <BarChart data={points}><XAxis dataKey="label" /><YAxis /><Tooltip /><Bar dataKey="value" fill={colors[0]} /></BarChart>}
-  </ResponsiveContainer></div>;
+  return <ReportChartView chart={chart} className="chart document-chart" />;
 }
 export function DocumentEditor({ id }: { id: string }) {
   const [doc, setDoc] = useState<WorkspaceDocument>();

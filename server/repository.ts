@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { db, transaction } from "./db";
 import { fail } from "./errors";
 import type {
-  Field, Form, ResponseRecord, Survey, Report, Workspace, WorkspaceDocument, DocumentBlock,
+  Field, Form, DataSource, DataRow, ResponseRecord, Survey, Report, Workspace, WorkspaceDocument, DocumentBlock,
   LinkActivityEvent, LinkActivityPage, LinkEventInput, LinkEventType, LinkTrackingDashboard,
 } from "../lib/types";
 
@@ -17,6 +17,9 @@ export function workspace(): Workspace {
   const forms = database.prepare("SELECT * FROM forms ORDER BY createdAt DESC").all().map(row => ({
     ...row, fields: JSON.parse(String(row.fields)),
   })) as unknown as Form[];
+  const dataSources = database.prepare("SELECT * FROM data_sources ORDER BY createdAt DESC").all().map(row => ({
+    ...row, fields: JSON.parse(String(row.fields)),
+  })) as unknown as DataSource[];
   const reports: Record<string, Report> = {};
   for (const row of database.prepare("SELECT * FROM reports").all()) {
     reports[String(row.id)] = { ...row, data: JSON.parse(String(row.data)) } as unknown as Report;
@@ -25,7 +28,11 @@ export function workspace(): Workspace {
   for (const row of database.prepare("SELECT formId, COUNT(*) AS count FROM responses GROUP BY formId").all()) {
     counts[String(row.formId)] = Number(row.count);
   }
-  return { surveys, forms, reports, counts };
+  const sourceCounts: Record<string, number> = {};
+  for (const row of database.prepare("SELECT sourceId, COUNT(*) AS count FROM data_rows GROUP BY sourceId").all()) {
+    sourceCounts[String(row.sourceId)] = Number(row.count);
+  }
+  return { surveys, forms, dataSources, reports, counts, sourceCounts };
 }
 export function saveSurvey(name: string, description: string, id?: string) {
   if (id) {
@@ -52,6 +59,61 @@ export function saveForm(input: Form, id?: string) {
 }
 export function deleteEntity(kind: "surveys" | "forms", id: string) {
   if (!db().prepare(`DELETE FROM ${kind} WHERE id = ?`).run(id).changes) fail(404, "Record not found.");
+}
+export function getDataSource(id: string): DataSource {
+  const row = db().prepare("SELECT * FROM data_sources WHERE id = ?").get(id);
+  if (!row) return fail(404, "Data source not found.");
+  return { ...row, fields: JSON.parse(String(row.fields)) } as unknown as DataSource;
+}
+export function saveDataSource(input: Pick<DataSource, "surveyId" | "title" | "description" | "fields">) {
+  if (!db().prepare("SELECT 1 FROM surveys WHERE id = ?").get(input.surveyId)) fail(404, "Survey not found.");
+  const id = randomUUID();
+  db().prepare("INSERT INTO data_sources VALUES (?, ?, ?, ?, ?, ?)")
+    .run(id, input.surveyId, input.title, input.description, JSON.stringify(input.fields), new Date().toISOString());
+  return { id };
+}
+export function deleteDataSource(id: string) {
+  if (!db().prepare("DELETE FROM data_sources WHERE id = ?").run(id).changes) fail(404, "Data source not found.");
+  const prefix = `source_${id}_`;
+  db().prepare("DELETE FROM reports WHERE id = ? OR substr(id, 1, length(?)) = ?").run(`source_${id}`, prefix, prefix);
+}
+export function insertDataRow(source: DataSource, answers: DataRow["answers"], submittedAt?: string) {
+  const id = randomUUID();
+  const when = submittedAt && !Number.isNaN(Date.parse(submittedAt)) ? new Date(submittedAt).toISOString() : new Date().toISOString();
+  db().prepare("INSERT INTO data_rows VALUES (?, ?, ?, ?, ?)").run(id, source.surveyId, source.id, when, JSON.stringify(answers));
+  return { id };
+}
+export function importDataRows(source: DataSource, rows: { answers: DataRow["answers"]; submittedAt?: string }[]) {
+  return transaction(() => {
+    for (const row of rows) insertDataRow(source, row.answers, row.submittedAt);
+    return { count: rows.length };
+  });
+}
+export function dataRows(sourceId: string, limit: number, offset: number) {
+  getDataSource(sourceId);
+  const rows = db().prepare("SELECT * FROM data_rows WHERE sourceId = ? ORDER BY submittedAt DESC, id DESC LIMIT ? OFFSET ?").all(sourceId, limit, offset);
+  const total = Number(db().prepare("SELECT COUNT(*) AS count FROM data_rows WHERE sourceId = ?").get(sourceId)?.count);
+  return { total, rows: rows.map(parseDataRow) };
+}
+export function searchDataRows(sourceId: string, limit: number, offset: number, search: string, sort: string, direction: string) {
+  const source = getDataSource(sourceId);
+  const validField = source.fields.some(field => field.id === sort);
+  const order = direction === "asc" ? "ASC" : "DESC";
+  const sortExpression = validField ? "json_extract(answers, ?)" : "submittedAt";
+  const pattern = "%" + search.replace(/[\\%_]/g, "\\$&") + "%";
+  const where = "sourceId = ? AND (submittedAt LIKE ? ESCAPE '\\' OR answers LIKE ? ESCAPE '\\')";
+  const parameters = [sourceId, pattern, pattern];
+  const total = Number(db().prepare(`SELECT COUNT(*) AS count FROM data_rows WHERE ${where}`).get(...parameters)?.count);
+  const sortParameters = validField ? [`$."${sort}"`] : [];
+  const rows = db().prepare(`SELECT * FROM data_rows WHERE ${where} ORDER BY ${sortExpression} ${order}, id DESC LIMIT ? OFFSET ?`)
+    .all(...parameters, ...sortParameters, limit, offset);
+  return { total, rows: rows.map(parseDataRow) };
+}
+export function parseDataRow(row: Record<string, unknown>): DataRow {
+  return { ...row, answers: JSON.parse(String(row.answers)) } as unknown as DataRow;
+}
+export function dataSourceAsForm(source: DataSource): Form {
+  return { ...source, version: 1 };
 }
 export function insertResponse(form: Form, answers: ResponseRecord["answers"], submittedAt?: string, tracking?: Partial<LinkEventInput>) {
   const id = randomUUID();

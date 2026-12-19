@@ -45,9 +45,10 @@ export function DocumentsPage() {
   }
 
   return (
-    <div className="stack page-stack">
-      <div className="section-head top-head page-head">
-        <div>
+    <>
+    <header className="topbar topbar-hub">
+      <div className="section-head top-head">
+        <div className="top-head-copy">
           <h1>Documents</h1>
           <p className="muted">Create and open workspace documents for reports and notes.</p>
         </div>
@@ -66,7 +67,8 @@ export function DocumentsPage() {
           </Button>
         </div>
       </div>
-
+    </header>
+    <main className="content"><div className="content-inner stack page-stack">
       {!!documents.length && (
         <div className="section-head">
           <label className="page-search">
@@ -102,8 +104,8 @@ export function DocumentsPage() {
           {filtered.map(doc => (
             <article className="panel resource-card doc-card" key={doc.id}>
               <div className="card-meta">
-                <span className="badge">{doc.blocks.length} {doc.blocks.length === 1 ? "block" : "blocks"}</span>
-                <span className="badge">Updated {new Date(doc.updatedAt).toLocaleDateString()}</span>
+                <span className="badge badge-docs">{doc.blocks.length} {doc.blocks.length === 1 ? "block" : "blocks"}</span>
+                <span className="badge badge-docs">Updated {new Date(doc.updatedAt).toLocaleDateString()}</span>
               </div>
               <div className="doc-card-row">
                 <div className="doc-card-icon" aria-hidden="true"><FileText size={18} /></div>
@@ -120,6 +122,7 @@ export function DocumentsPage() {
           ))}
         </div>
       )}
-    </div>
+    </div></main>
+    </>
   );
 }

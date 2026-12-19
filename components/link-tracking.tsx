@@ -14,9 +14,9 @@ const theme = createTheme({
   typography: { fontFamily: "Inter, system-ui, sans-serif" },
   palette: {
     mode: "light",
-    primary: { main: "#0a0a0a" },
-    secondary: { main: "#6474ae" },
-    text: { primary: "#0a0a0a", secondary: "#535353" },
+    primary: { main: "#111111" },
+    secondary: { main: "#4a4a4a" },
+    text: { primary: "#111111", secondary: "#525252" },
     background: { default: "#ffffff", paper: "#ffffff" },
   },
 });

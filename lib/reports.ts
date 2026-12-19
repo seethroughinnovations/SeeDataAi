@@ -1,6 +1,7 @@
 import { reportTypes, type Report, type ReportType } from "./types";
 
-export function reportScopePrefix(formId: string | null | undefined, surveyId: string) {
+export function reportScopePrefix(formId: string | null | undefined, surveyId: string, sourceId?: string | null) {
+  if (sourceId) return `source_${sourceId}`;
   return formId ? `form_${formId}` : `survey_${surveyId}`;
 }
 

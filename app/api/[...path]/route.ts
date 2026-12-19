@@ -4,8 +4,9 @@ import { db } from "../../../server/db";
 import { HttpError, fail } from "../../../server/errors";
 import * as repo from "../../../server/repository";
 import { formInput, surveyInput, validateAnswers } from "../../../server/validation";
-import { generateForm, generateReport, generateSamples, refineForm } from "../../../server/gemini";
-import type { Form } from "../../../lib/types";
+import { generateForm, generateReport, generateSamples, nextInferentialBriefTurn, refineForm } from "../../../server/gemini";
+import { briefIsComplete, inferentialFieldChoices, matchInferentialKeys } from "../../../lib/inferential-brief";
+import type { Answer, DataSource, Form, InferentialBrief } from "../../../lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +15,7 @@ const documentBlock = z.object({
   style: z.enum(["paragraph", "heading", "bullet"]).optional(),
   stat: z.object({ value: z.string().max(10000), context: z.string().max(10000), delta: z.string().max(10000), sentiment: z.string().max(10000) }).optional(),
   headers: z.array(z.string().max(10000)).max(100).optional(), rows: z.array(z.array(z.string().max(10000)).max(100)).max(1000).optional(),
-  chart: z.object({ type: z.string().max(100), labels: z.array(z.string().max(10000)).max(1000), values: z.array(z.number()).max(1000), metricLabel: z.string().max(10000) }).optional(),
+  chart: z.object({ type: z.string().max(100), labels: z.array(z.string().max(10000)).max(1000), values: z.array(z.number()).max(1000), metricLabel: z.string().max(10000), series: z.array(z.object({ name: z.string().max(10000), values: z.array(z.number()).max(1000), errors: z.array(z.number()).max(1000).optional() })).max(20).optional(), errors: z.array(z.number()).max(1000).optional() }).optional(),
 }).superRefine((block, ctx) => {
   if (block.type === "table" && (!block.headers || !block.rows)) ctx.addIssue({ code: "custom", message: "Table data is required." });
   if (block.type === "stat" && !block.stat) ctx.addIssue({ code: "custom", message: "Statistic data is required." });
@@ -45,6 +46,28 @@ function limitEvents(request: Request) {
     return;
   }
   if (++entry.count > 120) fail(429, "Too many tracking events. Try again shortly.");
+}
+function csvEscape(value: unknown) {
+  let text = String(value ?? "");
+  if (/^[=+@\-\t\r]/.test(text)) text = "'" + text;
+  return '"' + text.replace(/"/g, '""') + '"';
+}
+function analysisUnits(workspace: ReturnType<typeof repo.workspace>, surveyId: string, formId: string | null, sourceId?: string | null) {
+  if (sourceId) {
+    const source = workspace.dataSources.find(item => item.surveyId === surveyId && item.id === sourceId);
+    if (!source) return { forms: [] as Form[], units: [] as { form: Form; page: ReturnType<typeof repo.dataRows> }[] };
+    const form = repo.dataSourceAsForm(source);
+    return { forms: [form], units: [{ form, page: repo.dataRows(source.id, 60, 0) }] };
+  }
+  const forms = workspace.forms.filter(f => f.surveyId === surveyId && (!formId || f.id === formId));
+  const sources = formId ? [] : workspace.dataSources.filter(source => source.surveyId === surveyId);
+  return {
+    forms,
+    units: [
+      ...forms.map(form => ({ form, page: repo.responses(form.id, 60, 0) })),
+      ...sources.map(source => ({ form: repo.dataSourceAsForm(source), page: repo.dataRows(source.id, 60, 0) })),
+    ],
+  };
 }
 async function handle(request: Request, context: { params: Promise<{ path: string[] }> }) {
   try {
@@ -153,7 +176,69 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
       }
     }
     if (resource === "surveys") {
-      if (method === "POST" || method === "PUT") {
+      if (id && action === "import" && method === "POST") {
+        const input = z.object({
+          csv: z.string().min(1).max(2 * 1024 * 1024),
+          title: z.string().trim().max(200).optional(),
+          mode: z.enum(["form", "data"]).default("form"),
+        }).parse(await body());
+        const { parseCsv, parseSurveyCsv, parseDataSourceCsv } = await import("../../../lib/csv");
+        const rowsRaw = parseCsv(input.csv.replace(/^\uFEFF/, ""));
+        if (!rowsRaw.length) fail(400, "CSV is empty.");
+        if (rowsRaw.length - 1 > 500) fail(400, "CSV can include at most 500 data rows.");
+        if (input.mode === "data") {
+          if (!db().prepare("SELECT 1 FROM surveys WHERE id = ?").get(id)) fail(404, "Survey not found.");
+          let parsed;
+          try {
+            parsed = parseDataSourceCsv(rowsRaw, input.title || "Imported data");
+          } catch (error) {
+            fail(400, error instanceof Error ? error.message : "Invalid CSV.");
+          }
+          const sourceDraft = { id: "pending", surveyId: id, title: parsed.title, description: "Imported from CSV.", fields: parsed.fields, createdAt: "" } as DataSource;
+          const softForm = { ...repo.dataSourceAsForm(sourceDraft), fields: sourceDraft.fields.map(field => ({ ...field, required: false, hidden: field.type === "image" || field.type === "images" ? true : field.hidden })) };
+          const rows = parsed.rows.map((row, index) => {
+            try {
+              return { answers: validateAnswers(softForm, row.answers), submittedAt: row.submittedAt };
+            } catch (error) {
+              fail(400, `Row ${index + 1}: ${error instanceof HttpError ? error.message : "invalid answers."}`);
+            }
+          });
+          return json(repo.transaction(() => {
+            const saved = repo.saveDataSource({ surveyId: id, title: parsed.title, description: "Imported from CSV.", fields: parsed.fields });
+            const created = repo.getDataSource(saved.id);
+            for (const row of rows) repo.insertDataRow(created, row.answers, row.submittedAt);
+            return { id: created.id, rowCount: rows.length, kind: "data" as const };
+          }), 201);
+        }
+        let parsed;
+        try {
+          parsed = parseSurveyCsv(rowsRaw, input.title || "Imported form");
+        } catch (error) {
+          fail(400, error instanceof Error ? error.message : "Invalid CSV.");
+        }
+        const form = formInput.parse({
+          surveyId: id,
+          title: parsed.title,
+          description: parsed.rows.length ? "Imported from CSV." : "Form created from CSV import.",
+          fields: parsed.fields,
+        }) as Form;
+        const draft = { ...form, id: "pending", createdAt: "", version: 1 };
+        const softForm = { ...draft, fields: draft.fields.map(field => ({ ...field, required: false, hidden: field.type === "image" || field.type === "images" ? true : field.hidden })) };
+        const rows = parsed.rows.map((row, index) => {
+          try {
+            return { answers: validateAnswers(softForm, row.answers), submittedAt: row.submittedAt };
+          } catch (error) {
+            fail(400, `Row ${index + 1}: ${error instanceof HttpError ? error.message : "invalid answers."}`);
+          }
+        });
+        return json(repo.transaction(() => {
+          const saved = repo.saveForm(form);
+          const created = repo.getForm(saved.id);
+          for (const row of rows) repo.insertResponse(created, row.answers, row.submittedAt);
+          return { id: created.id, responseCount: rows.length, kind: "form" as const };
+        }), 201);
+      }
+      if ((method === "POST" || method === "PUT") && action !== "import") {
         const input = surveyInput.parse(await body());
         return json(repo.saveSurvey(input.name, input.description, method === "PUT" ? id : undefined));
       }
@@ -166,6 +251,68 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
         return json(repo.saveForm(input as Form, method === "PUT" ? id : undefined));
       }
       if (method === "DELETE" && id) { repo.deleteEntity("forms", id); return json({ ok: true }); }
+    }
+    if (resource === "data-sources" && id) {
+      const source = repo.getDataSource(id);
+      if (method === "DELETE" && !action) {
+        repo.deleteDataSource(id);
+        return json({ ok: true });
+      }
+      if (action === "import" && method === "POST") {
+        const input = z.object({
+          csv: z.string().min(1).max(2 * 1024 * 1024),
+        }).parse(await body());
+        const { parseCsv, validateResponseCsv, responseRowsFromCsv } = await import("../../../lib/csv");
+        const rowsRaw = parseCsv(input.csv.replace(/^\uFEFF/, ""));
+        if (!rowsRaw.length) fail(400, "CSV is empty.");
+        if (rowsRaw.length - 1 > 500) fail(400, "CSV can include at most 500 data rows.");
+        const form = repo.dataSourceAsForm(source);
+        const check = validateResponseCsv(form, rowsRaw);
+        if (!check.ok) fail(400, check.summary);
+        let parsed;
+        try {
+          parsed = responseRowsFromCsv(form, rowsRaw);
+        } catch (error) {
+          fail(400, error instanceof Error ? error.message : "Invalid CSV rows.");
+        }
+        if (!parsed.length) fail(400, "CSV has no data rows.");
+        const softForm = { ...form, fields: form.fields.map(field => ({ ...field, required: false, hidden: field.type === "image" || field.type === "images" ? true : field.hidden })) };
+        const rows = parsed.map((row, index) => {
+          try {
+            return { answers: validateAnswers(softForm, row.answers), submittedAt: row.submittedAt };
+          } catch (error) {
+            fail(400, `Row ${index + 1}: ${error instanceof HttpError ? error.message : "invalid answers."}`);
+          }
+        });
+        return json(repo.importDataRows(source, rows), 201);
+      }
+      if (method === "GET" && action === "csv") {
+        const fields = source.fields;
+        const encoder = new TextEncoder();
+        let offset = 0;
+        const stream = new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(["Row ID", "Imported At", ...fields.map(f => f.label)].map(csvEscape).join(",") + "\n"));
+          },
+          pull(controller) {
+            const page = repo.dataRows(id, 500, offset);
+            for (const row of page.rows) {
+              const values = fields.map(f => Array.isArray(row.answers[f.id]) ? (row.answers[f.id] as string[]).join("; ") : row.answers[f.id]);
+              controller.enqueue(encoder.encode([row.id, row.submittedAt, ...values].map(csvEscape).join(",") + "\n"));
+            }
+            offset += page.rows.length;
+            if (offset >= page.total || !page.rows.length) controller.close();
+          },
+        });
+        return new Response(stream, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="data.csv"', "Cache-Control": "no-store" } });
+      }
+      if (method === "GET" && (!action || action === "rows")) {
+        const url = new URL(request.url);
+        const limit = Math.min(200, Math.max(1, Math.floor(Number(url.searchParams.get("limit")) || 50)));
+        const offset = Math.max(0, Math.floor(Number(url.searchParams.get("offset")) || 0));
+        return json(repo.searchDataRows(id, limit, offset, (url.searchParams.get("search") || "").slice(0, 500),
+          url.searchParams.get("sort") || "submittedAt", url.searchParams.get("direction") || "desc"));
+      }
     }
     if (resource === "responses" && id && action === "import" && method === "POST") {
       const form = repo.getForm(id);
@@ -199,22 +346,17 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
       if (action === "csv") {
         const form = repo.getForm(id);
         const fields = repo.exportFields(form);
-        const escape = (value: unknown) => {
-          let text = String(value ?? "");
-          if (/^[=+@\-\t\r]/.test(text)) text = "'" + text;
-          return '"' + text.replace(/"/g, '""') + '"';
-        };
         const encoder = new TextEncoder();
         let offset = 0;
         const stream = new ReadableStream({
           start(controller) {
-            controller.enqueue(encoder.encode(["Response ID", "Submitted At", ...fields.map(f => f.label)].map(escape).join(",") + "\n"));
+            controller.enqueue(encoder.encode(["Response ID", "Submitted At", ...fields.map(f => f.label)].map(csvEscape).join(",") + "\n"));
           },
           pull(controller) {
             const page = repo.responses(id, 500, offset);
             for (const row of page.rows) {
               const values = fields.map(f => ["image", "images"].includes(f.type) ? (row.answers[f.id] ? "Image available in response details" : "") : Array.isArray(row.answers[f.id]) ? (row.answers[f.id] as string[]).join("; ") : row.answers[f.id]);
-              controller.enqueue(encoder.encode([row.id, row.submittedAt, ...values].map(escape).join(",") + "\n"));
+              controller.enqueue(encoder.encode([row.id, row.submittedAt, ...values].map(csvEscape).join(",") + "\n"));
             }
             offset += page.rows.length;
             if (offset >= page.total || !page.rows.length) controller.close();
@@ -251,22 +393,94 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
         repo.transaction(() => answers.forEach(a => repo.insertResponse(form, a)));
         return json({ count: answers.length });
       }
-      if (id === "report") {
-        const input = z.object({ surveyId: z.string(), formId: z.string().nullable(), reportType: z.enum(["descriptive", "inferential", "qualitative", "quantitative"]).default("descriptive") }).parse(await body());
+      if (id === "inferential-brief") {
+        const input = z.object({
+          surveyId: z.string(),
+          formId: z.string().nullable(),
+          sourceId: z.string().nullable().optional(),
+          collected: z.object({
+            objective: z.string().max(2000).optional(),
+            outcomeKeys: z.array(z.string().max(200)).max(8).optional(),
+            compareWithKeys: z.array(z.string().max(200)).max(8).optional(),
+          }).optional(),
+          answer: z.string().max(2000).optional(),
+          suggestion: z.object({
+            id: z.string().max(200),
+            label: z.string().max(300),
+            detail: z.string().max(500).optional().default(""),
+            objective: z.string().max(2000).optional(),
+            outcomeKeys: z.array(z.string().max(200)).max(8).optional(),
+            compareWithKeys: z.array(z.string().max(200)).max(8).optional(),
+          }).optional(),
+        }).parse(await body());
         const workspace = repo.workspace();
         if (!workspace.surveys.some(s => s.id === input.surveyId)) fail(404, "Survey not found.");
-        const forms = workspace.forms.filter(f => f.surveyId === input.surveyId && (!input.formId || f.id === input.formId));
-        if (!forms.length) fail(404, "No matching forms.");
-        const dataset = forms.map(f => {
-          const page = repo.responses(f.id, 60, 0);
-          const samples = page.rows.map(r => Object.fromEntries(Object.entries(r.answers).map(([key, value]) =>
-            [key, ["image", "images"].includes(f.fields.find(field => field.id === key)?.type || "") ? "[image omitted]" : typeof value === "string" ? value.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[redacted]").slice(0, 2000) : value])));
-          return { title: f.title, fields: f.fields, total: page.total, samples };
+        const { units } = analysisUnits(workspace, input.surveyId, input.formId, input.sourceId);
+        if (!units.length) fail(404, "No matching forms or data sources.");
+        const survey = workspace.surveys.find(s => s.id === input.surveyId)!;
+        return json(await nextInferentialBriefTurn({
+          surveyName: survey.name,
+          surveyDescription: survey.description,
+          forms: units.map(item => item.form),
+          collected: input.collected,
+          answer: input.answer,
+          suggestion: input.suggestion,
+        }));
+      }
+      if (id === "report") {
+        const inferentialBrief = z.object({
+          objective: z.string().trim().min(1).max(2000),
+          outcomeKeys: z.array(z.string().max(200)).min(1).max(8),
+          compareWithKeys: z.array(z.string().max(200)).min(1).max(8),
         });
-        const count = dataset.reduce((sum, f) => sum + f.total, 0);
-        if (!count) fail(400, "Collect responses before generating a report.");
+        const input = z.object({
+          surveyId: z.string(),
+          formId: z.string().nullable(),
+          sourceId: z.string().nullable().optional(),
+          reportType: z.enum(["descriptive", "inferential", "qualitative", "quantitative"]).default("descriptive"),
+          inferentialBrief: inferentialBrief.optional(),
+        }).parse(await body());
+        const workspace = repo.workspace();
+        if (!workspace.surveys.some(s => s.id === input.surveyId)) fail(404, "Survey not found.");
+        const { units: formPages } = analysisUnits(workspace, input.surveyId, input.formId, input.sourceId);
+        if (!formPages.length) fail(404, "No matching forms or data sources.");
+        const survey = workspace.surveys.find(s => s.id === input.surveyId)!;
+        const forms = formPages.map(item => item.form);
+        const redact = (form: Form, answers: Record<string, Answer>) => Object.fromEntries(Object.entries(answers).map(([key, value]) =>
+          [key, ["image", "images"].includes(form.fields.find(field => field.id === key)?.type || "") ? "[image omitted]" : typeof value === "string" ? value.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[redacted]").slice(0, 2000) : value]));
+        const count = formPages.reduce((sum, item) => sum + item.page.total, 0);
+        if (!count) fail(400, "Collect responses or import data before generating a report.");
+        let brief: InferentialBrief | undefined;
+        if (input.reportType === "inferential") {
+          if (!briefIsComplete(input.inferentialBrief)) fail(400, "Answer the objective and comparison questions before generating an inferential report.");
+          const catalog = inferentialFieldChoices(forms);
+          const outcomeKeys = matchInferentialKeys(catalog.all, input.inferentialBrief.outcomeKeys);
+          const compareWithKeys = matchInferentialKeys(catalog.all, input.inferentialBrief.compareWithKeys).filter(key => !outcomeKeys.includes(key));
+          if (!outcomeKeys.length || !compareWithKeys.length) fail(400, "Choose at least one outcome and one variable to compare it with.");
+          brief = { objective: input.inferentialBrief.objective.trim(), outcomeKeys, compareWithKeys };
+        }
+        const dataset = input.reportType === "inferential"
+          ? {
+              surveyName: survey.name,
+              surveyDescription: survey.description,
+              formId: input.formId,
+              forms: formPages.map(({ form, page }) => ({
+                id: form.id,
+                title: form.title,
+                fields: form.fields,
+                total: page.total,
+                samples: page.rows.map(r => ({ submittedAt: r.submittedAt, answers: redact(form, r.answers) })),
+              })),
+              brief,
+            }
+          : formPages.map(({ form, page }) => ({
+              title: form.title,
+              fields: form.fields,
+              total: page.total,
+              samples: page.rows.map(r => redact(form, r.answers)),
+            }));
         const data = await generateReport(dataset, input.reportType);
-        const prefix = input.formId ? `form_${input.formId}` : `survey_${input.surveyId}`;
+        const prefix = input.sourceId ? `source_${input.sourceId}` : input.formId ? `form_${input.formId}` : `survey_${input.surveyId}`;
         const report = {
           id: `${prefix}_${input.reportType}`,
           ...input,

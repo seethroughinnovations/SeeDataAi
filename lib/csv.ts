@@ -76,12 +76,24 @@ export function formDefinitionSampleCsv() {
   return headersOnlyCsv(formDefinitionSampleHeaders());
 }
 
+export function surveyImportSampleHeaders() {
+  return ["Full name", "Work email", "Satisfaction", "Comments"];
+}
+
+export function surveyImportSampleCsv() {
+  return headersOnlyCsv(surveyImportSampleHeaders());
+}
+
 export function responseSampleHeaders(form: Form) {
   return ["Response ID", "Submitted At", ...form.fields.map(f => f.label)];
 }
 
 export function responseSampleCsv(form: Form) {
   return headersOnlyCsv(responseSampleHeaders(form));
+}
+
+export function dataSourceSampleCsv(fields: { label: string }[]) {
+  return headersOnlyCsv(fields.map(field => field.label));
 }
 
 export async function readCsvFile(file: File) {
@@ -267,6 +279,88 @@ export function validateResponseCsv(form: Form, rows: string[][]): CsvValidation
       ...(missing.length ? [`Missing: ${missing.slice(0, 4).join(", ")}${missing.length > 4 ? "…" : ""}`] : []),
       ...(extra.length ? [`Extra columns ignored: ${extra.slice(0, 3).join(", ")}${extra.length > 3 ? "…" : ""}`] : []),
     ].slice(0, 6),
+  };
+}
+
+const META_HEADERS = new Set(["response id", "submitted at"]);
+
+function isFormDefinitionCsv(rows: string[][]) {
+  const headers = rows[0].map(normalizeHeader);
+  return headers.includes("label") || headers.includes("question");
+}
+
+function inferFieldType(label: string, values: string[]): FieldType {
+  const filled = values.map(value => value.trim()).filter(Boolean);
+  if (!filled.length) {
+    if (/\bemail\b/i.test(label)) return "email";
+    if (/\b(phone|mobile|tel)\b/i.test(label)) return "phone";
+    if (/\b(comment|comments|feedback|notes|message)\b/i.test(label)) return "textarea";
+    return "text";
+  }
+  if (filled.every(value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) return "email";
+  if (filled.every(value => /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value))) return "datetime";
+  if (filled.every(value => /^\d{4}-\d{2}-\d{2}$/.test(value) || /^\d{4}-\d{2}-\d{2}T/.test(value))) {
+    return filled.some(value => value.includes("T")) ? "datetime" : "date";
+  }
+  if (filled.every(value => Number.isFinite(Number(value)))) return "number";
+  if (filled.some(value => value.length > 80)) return "textarea";
+  return "text";
+}
+
+export function fieldsFromDataCsv(rows: string[][]): Field[] {
+  if (!rows.length) throw new Error("CSV is empty.");
+  const headers = rows[0].map(header => header.trim());
+  if (headers.some(label => !label)) throw new Error("Column headers cannot be empty.");
+  const questions = headers
+    .map((label, index) => ({ label, index }))
+    .filter(({ label }) => !META_HEADERS.has(normalizeHeader(label)));
+  if (!questions.length) throw new Error("CSV needs at least one question column.");
+  if (questions.length > 200) throw new Error("CSV can include at most 200 questions.");
+  const seen = new Set<string>();
+  return questions.map(({ label, index }) => {
+    const key = normalizeHeader(label);
+    if (seen.has(key)) throw new Error(`Duplicate column “${label}”.`);
+    seen.add(key);
+    return makeField({
+      label,
+      type: inferFieldType(label, rows.slice(1).map(row => row[index] || "")),
+      required: false,
+      options: undefined,
+    });
+  });
+}
+
+export function parseDataSourceCsv(rows: string[][], title = "Imported data") {
+  if (!rows.length) throw new Error("CSV is empty.");
+  if (isFormDefinitionCsv(rows)) {
+    throw new Error("This CSV defines form questions. Import it as a form.");
+  }
+  const fields = fieldsFromDataCsv(rows);
+  const form = { id: "", surveyId: "", title, description: "", fields, createdAt: "", version: 0 } as Form;
+  const imported = responseRowsFromCsv(form, rows).filter(row => Object.keys(row.answers).length);
+  return {
+    title: title.trim().slice(0, 200) || "Imported data",
+    fields,
+    rows: imported,
+  };
+}
+
+export function parseSurveyCsv(rows: string[][], title = "Imported form") {
+  if (!rows.length) throw new Error("CSV is empty.");
+  if (isFormDefinitionCsv(rows)) {
+    return {
+      title: title.trim().slice(0, 200) || "Imported form",
+      fields: fieldsFromCsv(rows),
+      rows: [] as ReturnType<typeof responseRowsFromCsv>,
+    };
+  }
+  const fields = fieldsFromDataCsv(rows);
+  const form = { id: "", surveyId: "", title, description: "", fields, createdAt: "", version: 0 } as Form;
+  const imported = responseRowsFromCsv(form, rows).filter(row => Object.keys(row.answers).length);
+  return {
+    title: title.trim().slice(0, 200) || "Imported form",
+    fields,
+    rows: imported,
   };
 }
 

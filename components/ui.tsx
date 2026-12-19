@@ -9,7 +9,7 @@ import { twMerge } from "tailwind-merge";
 import { useRender } from "@base-ui/react/use-render";
 import { mergeProps } from "@base-ui/react/merge-props";
 
-export const chartColors = ["#0a0a0a", "#dfff2e", "#6474ae", "#d79a32", "#a24876"];
+export const chartColors = ["#111111", "#4a4a4a", "#737373", "#9a9a9a", "#2f2f2f"];
 
 /** Sparkle mark used for AI features (icon-only or with the AI badge). */
 export function AiIcon({ size = 12, className, ...props }: SVGProps<SVGSVGElement> & { size?: number }) {

@@ -141,7 +141,7 @@ export function FormEditor({ initial, onSave, busy }: { initial: Form; onSave: (
       </div>
       <span className="muted" role="status">{busy?"Saving…":dirty?"Unsaved changes":"Saved"}</span>
       {undo?.after===form && <button className="link" disabled={chatBusy || busy} onClick={()=>{setForm(undo.before);setUndo(undefined);setTarget(undefined)}}>Undo</button>}
-      <div className="builder-actions"><Button onClick={()=>setPdf(true)} title="Print / PDF"><FileDown size={16}/>PDF</Button>
+      <div className="builder-actions"><Button className="btn-export" onClick={()=>setPdf(true)} title="Print / PDF"><FileDown size={16}/>PDF</Button>
         <Button variant="primary" disabled={busy || chatBusy || !!errors.length} title={initial.version?"Changes will appear on the live form":"Create a public link"} onClick={()=>onSave(form)}><Save size={15}/>{initial.version?"Save changes":"Publish form"}</Button>
       </div>
     </div>

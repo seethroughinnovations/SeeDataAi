@@ -61,6 +61,28 @@ export function db(): DatabaseSync {
       CREATE INDEX link_events_survey_type ON link_events(surveyId, type);
       INSERT INTO migrations VALUES (3); COMMIT;`);
   }
+  if (!database.prepare("SELECT version FROM migrations WHERE version = 4").get()) {
+    database.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE data_sources (
+        id TEXT PRIMARY KEY,
+        surveyId TEXT NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        fields TEXT NOT NULL,
+        createdAt TEXT NOT NULL
+      );
+      CREATE TABLE data_rows (
+        id TEXT PRIMARY KEY,
+        surveyId TEXT NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+        sourceId TEXT NOT NULL REFERENCES data_sources(id) ON DELETE CASCADE,
+        submittedAt TEXT NOT NULL,
+        answers TEXT NOT NULL
+      );
+      CREATE INDEX data_sources_survey ON data_sources(surveyId);
+      CREATE INDEX data_rows_source_date ON data_rows(sourceId, submittedAt DESC);
+      CREATE INDEX data_rows_survey ON data_rows(surveyId);
+      INSERT INTO migrations VALUES (4); COMMIT;`);
+  }
   connection = database;
   if (process.env.NODE_ENV === "development" && !database.prepare("SELECT value FROM settings WHERE key = 'demo-seeded'").get()) {
     transaction(() => {
