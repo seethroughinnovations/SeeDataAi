@@ -3,8 +3,10 @@ dist/
 .vinext/
 .env*
 !.env.example
+.dev.vars*
 data/
 *.sqlite*
 *.tsbuildinfo
 
 .next/
+.cloudflare/

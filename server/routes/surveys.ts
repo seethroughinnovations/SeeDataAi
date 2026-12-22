@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import { db } from "@/server/db";
 import { HttpError, fail } from "@/server/errors";
 import { json, readBody } from "@/server/http/response";
@@ -18,7 +19,7 @@ export async function handleSurveys(request: Request, method: string, id?: strin
     if (!rowsRaw.length) fail(400, "CSV is empty.");
     if (rowsRaw.length - 1 > 500) fail(400, "CSV can include at most 500 data rows.");
     if (input.mode === "data") {
-      if (!db().prepare("SELECT 1 FROM surveys WHERE id = ?").get(id)) fail(404, "Survey not found.");
+      if (!(await (await db()).prepare("SELECT 1 FROM surveys WHERE id = ?").get(id))) fail(404, "Survey not found.");
       let parsed;
       try {
         parsed = parseDataSourceCsv(rowsRaw, input.title || "Imported data");
@@ -34,12 +35,15 @@ export async function handleSurveys(request: Request, method: string, id?: strin
           fail(400, `Row ${index + 1}: ${error instanceof HttpError ? error.message : "invalid answers."}`);
         }
       });
-      return json(repo.transaction(() => {
-        const saved = repo.saveDataSource({ surveyId: id, title: parsed.title, description: "Imported from CSV.", fields: parsed.fields });
-        const created = repo.getDataSource(saved.id);
-        for (const row of rows) repo.insertDataRow(created, row.answers, row.submittedAt);
-        return { id: created.id, rowCount: rows.length, kind: "data" as const };
-      }), 201);
+      const created = {
+        id: randomUUID(), surveyId: id, title: parsed.title, description: "Imported from CSV.",
+        fields: parsed.fields, createdAt: new Date().toISOString(),
+      } as DataSource;
+      await repo.batch([
+        repo.dataSourceInsert(created.id, created, created.createdAt),
+        ...repo.dataRowsStatements(created, rows),
+      ]);
+      return json({ id: created.id, rowCount: rows.length, kind: "data" as const }, 201);
     }
     let parsed;
     try {
@@ -62,16 +66,17 @@ export async function handleSurveys(request: Request, method: string, id?: strin
         fail(400, `Row ${index + 1}: ${error instanceof HttpError ? error.message : "invalid answers."}`);
       }
     });
-    return json(repo.transaction(() => {
-      const saved = repo.saveForm(form);
-      const created = repo.getForm(saved.id);
-      for (const row of rows) repo.insertResponse(created, row.answers, row.submittedAt);
-      return { id: created.id, responseCount: rows.length, kind: "form" as const };
-    }), 201);
+    if (!(await (await db()).prepare("SELECT 1 FROM surveys WHERE id = ?").get(id))) fail(404, "Survey not found.");
+    const created = { ...form, id: randomUUID(), createdAt: new Date().toISOString(), version: 1 };
+    await repo.batch([
+      repo.formInsertStatement(created.id, created, created.createdAt),
+      ...repo.responseInsertStatements(created, rows),
+    ]);
+    return json({ id: created.id, responseCount: rows.length, kind: "form" as const }, 201);
   }
   if ((method === "POST" || method === "PUT") && action !== "import") {
     const input = surveyInput.parse(await readBody(request));
-    return json(repo.saveSurvey(input.name, input.description, method === "PUT" ? id : undefined));
+    return json(await repo.saveSurvey(input.name, input.description, method === "PUT" ? id : undefined));
   }
-  if (method === "DELETE" && id) { repo.deleteEntity("surveys", id); return json({ ok: true }); }
+  if (method === "DELETE" && id) { await repo.deleteEntity("surveys", id); return json({ ok: true }); }
 }

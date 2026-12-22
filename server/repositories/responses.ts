@@ -1,40 +1,55 @@
 import { randomUUID } from "node:crypto";
-import { db, transaction } from "@/server/db";
+import { batch, db, type BatchStatement } from "@/server/db";
 import type { Form, LinkEventInput, ResponseRecord } from "@/lib/types";
 import { getForm } from "./forms";
-import { insertLinkEvent } from "./link-events";
+import { linkEventStatement } from "./link-events";
 
-export function insertResponse(form: Form, answers: ResponseRecord["answers"], submittedAt?: string, tracking?: Partial<LinkEventInput>) {
+function responseStatement(form: Form, answers: ResponseRecord["answers"], submittedAt?: string): { id: string; when: string; statement: BatchStatement } {
   const id = randomUUID();
   const when = submittedAt && !Number.isNaN(Date.parse(submittedAt)) ? new Date(submittedAt).toISOString() : new Date().toISOString();
-  db().prepare("INSERT INTO responses VALUES (?, ?, ?, ?, ?, ?)").run(id, form.surveyId, form.id,
-    when, JSON.stringify(answers), JSON.stringify(form.fields));
-  if (tracking) insertLinkEvent(form, { type: "submit", ...tracking }, when);
-  return { id };
+  return {
+    id,
+    when,
+    statement: {
+      sql: "INSERT INTO responses VALUES (?, ?, ?, ?, ?, ?)",
+      params: [id, form.surveyId, form.id, when, JSON.stringify(answers), JSON.stringify(form.fields)],
+    },
+  };
 }
-export function importResponses(form: Form, rows: { answers: ResponseRecord["answers"]; submittedAt?: string }[]) {
-  return transaction(() => {
-    for (const row of rows) insertResponse(form, row.answers, row.submittedAt);
-    return { count: rows.length };
-  });
+
+export async function insertResponse(form: Form, answers: ResponseRecord["answers"], submittedAt?: string, tracking?: Partial<LinkEventInput>) {
+  const row = responseStatement(form, answers, submittedAt);
+  const statements = [row.statement];
+  if (tracking) statements.push(linkEventStatement(form, { type: "submit", ...tracking }, row.when));
+  await batch(statements);
+  return { id: row.id };
 }
-export function responses(formId: string, limit: number, offset: number) {
-  getForm(formId);
-  const rows = db().prepare("SELECT * FROM responses WHERE formId = ? ORDER BY submittedAt DESC, id DESC LIMIT ? OFFSET ?").all(formId, limit, offset);
-  const total = Number(db().prepare("SELECT COUNT(*) AS count FROM responses WHERE formId = ?").get(formId)?.count);
+export function responseInsertStatements(form: Form, rows: { answers: ResponseRecord["answers"]; submittedAt?: string }[]): BatchStatement[] {
+  return rows.map(row => responseStatement(form, row.answers, row.submittedAt).statement);
+}
+export async function importResponses(form: Form, rows: { answers: ResponseRecord["answers"]; submittedAt?: string }[]) {
+  await batch(rows.map(row => responseStatement(form, row.answers, row.submittedAt).statement));
+  return { count: rows.length };
+}
+export async function responses(formId: string, limit: number, offset: number) {
+  await getForm(formId);
+  const database = await db();
+  const rows = await database.prepare("SELECT * FROM responses WHERE formId = ? ORDER BY submittedAt DESC, id DESC LIMIT ? OFFSET ?").all(formId, limit, offset);
+  const total = Number((await database.prepare("SELECT COUNT(*) AS count FROM responses WHERE formId = ?").get(formId))?.count);
   return { total, rows: rows.map(parseResponse) };
 }
-export function searchResponses(formId: string, limit: number, offset: number, search: string, sort: string, direction: string) {
-  const form = getForm(formId);
+export async function searchResponses(formId: string, limit: number, offset: number, search: string, sort: string, direction: string) {
+  const form = await getForm(formId);
+  const database = await db();
   const validField = form.fields.some(field => field.id === sort);
   const order = direction === "asc" ? "ASC" : "DESC";
   const sortExpression = validField ? "json_extract(answers, ?)" : "submittedAt";
   const pattern = "%" + search.replace(/[\\%_]/g, "\\$&") + "%";
   const where = "formId = ? AND (submittedAt LIKE ? ESCAPE '\\' OR answers LIKE ? ESCAPE '\\')";
   const parameters = [formId, pattern, pattern];
-  const total = Number(db().prepare(`SELECT COUNT(*) AS count FROM responses WHERE ${where}`).get(...parameters)?.count);
+  const total = Number((await database.prepare(`SELECT COUNT(*) AS count FROM responses WHERE ${where}`).get(...parameters))?.count);
   const sortParameters = validField ? [`$."${sort}"`] : [];
-  const rows = db().prepare(`SELECT * FROM responses WHERE ${where} ORDER BY ${sortExpression} ${order}, id DESC LIMIT ? OFFSET ?`)
+  const rows = await database.prepare(`SELECT * FROM responses WHERE ${where} ORDER BY ${sortExpression} ${order}, id DESC LIMIT ? OFFSET ?`)
     .all(...parameters, ...sortParameters, limit, offset);
   return { total, rows: rows.map(parseResponse) };
 }

@@ -7,7 +7,7 @@ import { validateAnswers } from "@/server/validation";
 
 export async function handleResponses(request: Request, method: string, id: string, action?: string) {
   if (action === "import" && method === "POST") {
-    const form = repo.getForm(id);
+    const form = await repo.getForm(id);
     const input = z.object({
       csv: z.string().min(1).max(2 * 1024 * 1024),
     }).parse(await readBody(request));
@@ -32,20 +32,20 @@ export async function handleResponses(request: Request, method: string, id: stri
         fail(400, `Row ${index + 1}: ${error instanceof HttpError ? error.message : "invalid answers."}`);
       }
     });
-    return json(repo.importResponses(form, rows), 201);
+    return json(await repo.importResponses(form, rows), 201);
   }
   if (method === "GET") {
     if (action === "csv") {
-      const form = repo.getForm(id);
-      const fields = repo.exportFields(form);
+      const form = await repo.getForm(id);
+      const fields = await repo.exportFields(form);
       const encoder = new TextEncoder();
       let offset = 0;
       const stream = new ReadableStream({
         start(controller) {
           controller.enqueue(encoder.encode(["Response ID", "Submitted At", ...fields.map(f => f.label)].map(csvEscape).join(",") + "\n"));
         },
-        pull(controller) {
-          const page = repo.responses(id, 500, offset);
+        async pull(controller) {
+          const page = await repo.responses(id, 500, offset);
           for (const row of page.rows) {
             const values = fields.map(f => ["image", "images"].includes(f.type) ? (row.answers[f.id] ? "Image available in response details" : "") : Array.isArray(row.answers[f.id]) ? (row.answers[f.id] as string[]).join("; ") : row.answers[f.id]);
             controller.enqueue(encoder.encode([row.id, row.submittedAt, ...values].map(csvEscape).join(",") + "\n"));
@@ -59,7 +59,7 @@ export async function handleResponses(request: Request, method: string, id: stri
     const url = new URL(request.url);
     const limit = Math.min(200, Math.max(1, Math.floor(Number(url.searchParams.get("limit")) || 50)));
     const offset = Math.max(0, Math.floor(Number(url.searchParams.get("offset")) || 0));
-    return json(repo.searchResponses(id, limit, offset, (url.searchParams.get("search") || "").slice(0, 500),
+    return json(await repo.searchResponses(id, limit, offset, (url.searchParams.get("search") || "").slice(0, 500),
       url.searchParams.get("sort") || "submittedAt", url.searchParams.get("direction") || "desc"));
   }
 }

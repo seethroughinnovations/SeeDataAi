@@ -15,18 +15,18 @@ const documentBlock = z.object({
 });
 
 export async function handleDocuments(request: Request, method: string, id?: string, action?: string) {
-  if (!id && method === "GET") return json(repo.listDocuments());
+  if (!id && method === "GET") return json(await repo.listDocuments());
   if (!id && method === "POST") {
     const input = z.object({ title: z.string().trim().min(1).max(200) }).parse(await readBody(request));
-    return json(repo.createDocument(input.title), 201);
+    return json(await repo.createDocument(input.title), 201);
   }
-  if (id && !action && method === "GET") return json(repo.getDocument(id));
+  if (id && !action && method === "GET") return json(await repo.getDocument(id));
   if (id && !action && method === "PUT") {
     const input = z.object({ title: z.string().trim().min(1).max(200), blocks: z.array(documentBlock).max(1000), version: z.number().int().positive() }).parse(await readBody(request));
-    return json(repo.updateDocument(id, input.title, input.blocks, input.version));
+    return json(await repo.updateDocument(id, input.title, input.blocks, input.version));
   }
   if (id && action === "blocks" && method === "POST") {
     const input = z.object({ block: documentBlock, version: z.number().int().positive() }).parse(await readBody(request));
-    return json(repo.appendDocumentBlock(id, input.block, input.version));
+    return json(await repo.appendDocumentBlock(id, input.block, input.version));
   }
 }

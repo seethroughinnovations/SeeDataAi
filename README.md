@@ -14,6 +14,20 @@ npm run dev
 
 Set a strong `ADMIN_PASSWORD` in `.env` before signing in. Open the address printed by Vinext. Development seeds the prototype surveys, forms, and responses once per database. Set `GEMINI_API_KEY` to enable AI form generation, synthetic responses, and reports. The model can be changed with `GEMINI_MODEL`. Manual form editing and exports work without a Gemini key.
 
+## Cloudflare Workers
+
+The Cloudflare deployment uses the Worker `formsight-ai` and the D1 database `formsight-ai`, bound as `DB`. The schema is in `migrations/0001_initial.sql`.
+
+```sh
+npm run dev:vinext
+npm run db:migrate
+npm run deploy:vinext
+```
+
+`npm run deploy:vinext` applies pending D1 migrations and deploys the Worker. `ADMIN_PASSWORD` and `GEMINI_API_KEY` are Worker secrets. Cloudflare Workers Builds can run `npm run deploy:vinext` on each push to `main` after the GitHub repository `seethroughinnovations/SeeDataAi` is connected to the Worker. Leave the Workers Builds build command empty, because the deploy command builds the application.
+
+The Node.js server below continues to use the local SQLite file at `DATABASE_PATH`.
+
 ## Production
 
 Use a persistent, writable directory for `DATABASE_PATH`. Keep `.env` private and configure `ADMIN_PASSWORD` and `GEMINI_API_KEY` through the deployment environment. Set `COOKIE_SECURE=true` when serving over HTTPS.

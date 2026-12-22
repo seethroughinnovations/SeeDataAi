@@ -6,9 +6,9 @@ import * as repo from "@/server/repositories";
 import { validateAnswers } from "@/server/validation";
 
 export async function handleDataSources(request: Request, method: string, id: string, action?: string) {
-  const source = repo.getDataSource(id);
+  const source = await repo.getDataSource(id);
   if (method === "DELETE" && !action) {
-    repo.deleteDataSource(id);
+    await repo.deleteDataSource(id);
     return json({ ok: true });
   }
   if (action === "import" && method === "POST") {
@@ -37,7 +37,7 @@ export async function handleDataSources(request: Request, method: string, id: st
         fail(400, `Row ${index + 1}: ${error instanceof HttpError ? error.message : "invalid answers."}`);
       }
     });
-    return json(repo.importDataRows(source, rows), 201);
+    return json(await repo.importDataRows(source, rows), 201);
   }
   if (method === "GET" && action === "csv") {
     const fields = source.fields;
@@ -47,8 +47,8 @@ export async function handleDataSources(request: Request, method: string, id: st
       start(controller) {
         controller.enqueue(encoder.encode(["Row ID", "Imported At", ...fields.map(f => f.label)].map(csvEscape).join(",") + "\n"));
       },
-      pull(controller) {
-        const page = repo.dataRows(id, 500, offset);
+      async pull(controller) {
+        const page = await repo.dataRows(id, 500, offset);
         for (const row of page.rows) {
           const values = fields.map(f => Array.isArray(row.answers[f.id]) ? (row.answers[f.id] as string[]).join("; ") : row.answers[f.id]);
           controller.enqueue(encoder.encode([row.id, row.submittedAt, ...values].map(csvEscape).join(",") + "\n"));
@@ -63,7 +63,7 @@ export async function handleDataSources(request: Request, method: string, id: st
     const url = new URL(request.url);
     const limit = Math.min(200, Math.max(1, Math.floor(Number(url.searchParams.get("limit")) || 50)));
     const offset = Math.max(0, Math.floor(Number(url.searchParams.get("offset")) || 0));
-    return json(repo.searchDataRows(id, limit, offset, (url.searchParams.get("search") || "").slice(0, 500),
+    return json(await repo.searchDataRows(id, limit, offset, (url.searchParams.get("search") || "").slice(0, 500),
       url.searchParams.get("sort") || "submittedAt", url.searchParams.get("direction") || "desc"));
   }
 }

@@ -6,7 +6,7 @@ import * as repo from "@/server/repositories";
 import { validateAnswers } from "@/server/validation";
 
 export async function handlePublic(request: Request, method: string, id: string, action?: string) {
-  const form = repo.getForm(id);
+  const form = await repo.getForm(id);
   if (action === "event" && method === "POST") {
     limitEvents(request);
     const input = z.object({
@@ -17,7 +17,7 @@ export async function handlePublic(request: Request, method: string, id: string,
       utmMedium: z.string().max(100).optional(),
       utmCampaign: z.string().max(100).optional(),
     }).parse(await readBody(request));
-    return json(repo.insertLinkEvent(form, {
+    return json(await repo.insertLinkEvent(form, {
       ...input,
       userAgent: request.headers.get("user-agent") || "",
     }), 201);
@@ -34,7 +34,7 @@ export async function handlePublic(request: Request, method: string, id: string,
       utmCampaign: z.string().max(100).optional(),
     }).parse(await readBody(request));
     if (input.version !== form.version) fail(409, "This form changed. Reload it before submitting.");
-    return json(repo.insertResponse(form, validateAnswers(form, input.answers), undefined, {
+    return json(await repo.insertResponse(form, validateAnswers(form, input.answers), undefined, {
       visitorKey: input.visitorKey,
       referrer: input.referrer,
       utmSource: input.utmSource,

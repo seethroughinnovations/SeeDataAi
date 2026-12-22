@@ -35,7 +35,7 @@ export async function handleAi(request: Request, id?: string, action?: string) {
     return json(await generateForm(input.prompt, input.image));
   }
   if (id === "samples" && action) {
-    const form = repo.getForm(action);
+    const form = await repo.getForm(action);
     const samples = await generateSamples(form.fields);
     const sampleImage = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
     const answers = samples.map(s => {
@@ -43,7 +43,7 @@ export async function handleAi(request: Request, id?: string, action?: string) {
       for (const field of form.fields) if (field.type === "image") withImages[field.id] = sampleImage; else if (field.type === "images") withImages[field.id] = [sampleImage];
       return validateAnswers(form, withImages);
     });
-    repo.transaction(() => answers.forEach(a => repo.insertResponse(form, a)));
+    await repo.importResponses(form, answers.map(a => ({ answers: a })));
     return json({ count: answers.length });
   }
   if (id === "general-fields") {
@@ -52,21 +52,21 @@ export async function handleAi(request: Request, id?: string, action?: string) {
       formId: z.string().nullable(),
       sourceId: z.string().nullable().optional(),
     }).parse(await readBody(request));
-    const workspace = repo.workspace();
+    const workspace = await repo.workspace();
     if (!workspace.surveys.some(s => s.id === input.surveyId)) fail(404, "Survey not found.");
-    const { units } = analysisUnits(workspace, input.surveyId, input.formId, input.sourceId);
+    const { units } = await analysisUnits(workspace, input.surveyId, input.formId, input.sourceId);
     if (!units.length) fail(404, "No matching forms or data sources.");
     const sourceIds = new Set(workspace.dataSources.map(source => source.id));
-    const forms = units.map(({ form }) => {
+    const forms = await Promise.all(units.map(async ({ form }) => {
       const imported = sourceIds.has(form.id);
       const samples: { submittedAt: string; answers: Record<string, Answer> }[] = [];
       for (let offset = 0; ; offset += 500) {
-        const page = imported ? repo.dataRows(form.id, 500, offset) : repo.responses(form.id, 500, offset);
+        const page = imported ? await repo.dataRows(form.id, 500, offset) : await repo.responses(form.id, 500, offset);
         for (const row of page.rows) samples.push({ submittedAt: row.submittedAt, answers: row.answers });
         if (!page.rows.length || offset + page.rows.length >= page.total) break;
       }
       return { id: form.id, title: form.title, fields: form.fields, samples, imported };
-    });
+    }));
     return json({ fields: generalFieldChoices(forms, new Set(forms.filter(form => form.imported).map(form => form.id))) });
   }
   if (id === "inferential-brief") {
@@ -89,9 +89,9 @@ export async function handleAi(request: Request, id?: string, action?: string) {
         compareWithKeys: z.array(z.string().max(200)).max(8).optional(),
       }).optional(),
     }).parse(await readBody(request));
-    const workspace = repo.workspace();
+    const workspace = await repo.workspace();
     if (!workspace.surveys.some(s => s.id === input.surveyId)) fail(404, "Survey not found.");
-    const { units } = analysisUnits(workspace, input.surveyId, input.formId, input.sourceId);
+    const { units } = await analysisUnits(workspace, input.surveyId, input.formId, input.sourceId);
     if (!units.length) fail(404, "No matching forms or data sources.");
     const survey = workspace.surveys.find(s => s.id === input.surveyId)!;
     return json(await nextInferentialBriefTurn({
@@ -120,9 +120,9 @@ export async function handleAi(request: Request, id?: string, action?: string) {
         compareWithKeys: z.array(z.string().max(300)),
       }).optional(),
     }).parse(await readBody(request));
-    const workspace = repo.workspace();
+    const workspace = await repo.workspace();
     if (!workspace.surveys.some(s => s.id === input.surveyId)) fail(404, "Survey not found.");
-    const { units: formPages } = analysisUnits(workspace, input.surveyId, input.formId, input.sourceId);
+    const { units: formPages } = await analysisUnits(workspace, input.surveyId, input.formId, input.sourceId);
     if (!formPages.length) fail(404, "No matching forms or data sources.");
     const survey = workspace.surveys.find(s => s.id === input.surveyId)!;
     const forms = formPages.map(item => item.form);
@@ -141,17 +141,17 @@ export async function handleAi(request: Request, id?: string, action?: string) {
     }
     if (input.reportType === "general") {
       const sourceIds = new Set(workspace.dataSources.map(source => source.id));
-      const units = formPages.map(({ form }) => {
+      const units = await Promise.all(formPages.map(async ({ form }) => {
         const imported = sourceIds.has(form.id);
         const samples: { id: string; submittedAt: string; answers: Record<string, Answer> }[] = [];
         const batch = 500;
         for (let offset = 0; ; offset += batch) {
-          const page = imported ? repo.dataRows(form.id, batch, offset) : repo.responses(form.id, batch, offset);
+          const page = imported ? await repo.dataRows(form.id, batch, offset) : await repo.responses(form.id, batch, offset);
           for (const row of page.rows) samples.push({ id: row.id, submittedAt: row.submittedAt, answers: redact(form, row.answers) });
           if (!page.rows.length || offset + page.rows.length >= page.total) break;
         }
         return { id: form.id, title: form.title, fields: form.fields, samples, imported };
-      });
+      }));
       const choices = generalFieldChoices(units, new Set(units.filter(unit => unit.imported).map(unit => unit.id)));
       const comparableCount = choices.length;
       const outcomeKeys = matchInferentialKeys(choices, input.generalBrief?.outcomeKeys).slice(0, 1);
@@ -174,7 +174,7 @@ export async function handleAi(request: Request, id?: string, action?: string) {
         responseCount: total || count,
         data,
       };
-      repo.saveReport(report);
+      await repo.saveReport(report);
       return json(report);
     }
     const dataset = input.reportType === "inferential"
@@ -206,7 +206,7 @@ export async function handleAi(request: Request, id?: string, action?: string) {
       responseCount: count,
       data,
     };
-    repo.saveReport(report);
+    await repo.saveReport(report);
     return json(report);
   }
 }

@@ -4,6 +4,8 @@ const attempts = new Map<string, { count: number; until: number }>();
 const eventAttempts = new Map<string, { count: number; until: number }>();
 
 function clientKey(request: Request) {
+  const cloudflareIp = request.headers.get("cf-connecting-ip");
+  if (cloudflareIp) return cloudflareIp;
   return process.env.TRUST_PROXY === "true" ? (request.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim() : "local";
 }
 

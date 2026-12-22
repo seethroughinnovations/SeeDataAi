@@ -26,12 +26,12 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
       const origin = request.headers.get("origin");
       if (origin && new URL(origin).host !== new URL(request.url).host) fail(403, "Invalid request origin.");
     }
-    if (resource === "health" && method === "GET") return handleHealth();
+    if (resource === "health" && method === "GET") return await handleHealth();
     if (resource === "session") return await handleSession(request, method);
     if (resource === "public" && id) return await handlePublic(request, method, id, action);
-    if (!authenticated(request)) fail(401, "Sign in to access the workspace.");
-    if (resource === "workspace" && method === "GET") return handleWorkspace();
-    if (resource === "analytics" && id && method === "GET") return handleAnalytics(request, id, action);
+    if (!(await authenticated(request))) fail(401, "Sign in to access the workspace.");
+    if (resource === "workspace" && method === "GET") return await handleWorkspace();
+    if (resource === "analytics" && id && method === "GET") return await handleAnalytics(request, id, action);
     if (resource === "documents") {
       const response = await handleDocuments(request, method, id, action);
       if (response) return response;

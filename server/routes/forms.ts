@@ -8,7 +8,7 @@ export async function handleForms(request: Request, method: string, id?: string)
   if (method === "POST" || method === "PUT") {
     const input = formInput.parse(await readBody(request));
     if (method === "PUT" && (!id || !input.version)) fail(400, "Form version is required.");
-    return json(repo.saveForm(input as Form, method === "PUT" ? id : undefined));
+    return json(await repo.saveForm(input as Form, method === "PUT" ? id : undefined));
   }
-  if (method === "DELETE" && id) { repo.deleteEntity("forms", id); return json({ ok: true }); }
+  if (method === "DELETE" && id) { await repo.deleteEntity("forms", id); return json({ ok: true }); }
 }

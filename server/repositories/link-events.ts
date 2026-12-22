@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { db } from "@/server/db";
+import { db, type BatchStatement } from "@/server/db";
 import { fail } from "@/server/errors";
 import type {
   Form, LinkActivityEvent, LinkActivityPage, LinkEventInput, LinkEventType, LinkTrackingDashboard,
@@ -24,12 +24,13 @@ function hostLabel(referrer: string): string {
   }
 }
 
-export function insertLinkEvent(form: Form, input: LinkEventInput, at = new Date().toISOString()) {
+export function linkEventStatement(form: Form, input: LinkEventInput, at = new Date().toISOString()): BatchStatement {
   const type = input.type;
   if (!["view", "start", "submit"].includes(type)) fail(400, "Invalid event type.");
   const userAgent = String(input.userAgent || "").slice(0, 500);
-  db().prepare(`INSERT INTO link_events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(
+  return {
+    sql: "INSERT INTO link_events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    params: [
       randomUUID(),
       form.surveyId,
       form.id,
@@ -42,7 +43,13 @@ export function insertLinkEvent(form: Form, input: LinkEventInput, at = new Date
       String(input.utmCampaign || "").slice(0, 100),
       userAgent,
       deviceFromUa(userAgent),
-    );
+    ],
+  };
+}
+
+export async function insertLinkEvent(form: Form, input: LinkEventInput, at = new Date().toISOString()) {
+  const statement = linkEventStatement(form, input, at);
+  await (await db()).prepare(statement.sql).run(...(statement.params || []));
   return { ok: true };
 }
 
@@ -57,9 +64,10 @@ function topCounts(rows: { label: string; value: number }[], limit = 6) {
     .slice(0, limit);
 }
 
-export function linkTracking(surveyId: string, rangeDays: number | null, formId?: string | null): LinkTrackingDashboard {
-  if (!db().prepare("SELECT 1 FROM surveys WHERE id = ?").get(surveyId)) fail(404, "Survey not found.");
-  const forms = db().prepare("SELECT id, title FROM forms WHERE surveyId = ? ORDER BY createdAt DESC").all(surveyId) as { id: string; title: string }[];
+export async function linkTracking(surveyId: string, rangeDays: number | null, formId?: string | null): Promise<LinkTrackingDashboard> {
+  const database = await db();
+  if (!(await database.prepare("SELECT 1 FROM surveys WHERE id = ?").get(surveyId))) fail(404, "Survey not found.");
+  const forms = (await database.prepare("SELECT id, title FROM forms WHERE surveyId = ? ORDER BY createdAt DESC").all(surveyId)) as { id: string; title: string }[];
   const titles = Object.fromEntries(forms.map(f => [f.id, f.title]));
   const since = rangeDays ? new Date(Date.now() - rangeDays * 86400000).toISOString() : null;
   const clauses = ["surveyId = ?"];
@@ -71,9 +79,8 @@ export function linkTracking(surveyId: string, rangeDays: number | null, formId?
     params.push(formId);
   }
   const where = clauses.join(" AND ");
-  const database = db();
   const bind = [...params] as [string, ...string[]];
-  const totalsRow = database.prepare(`
+  const totalsRow = await database.prepare(`
     SELECT
       SUM(CASE WHEN type = 'view' THEN 1 ELSE 0 END) AS views,
       SUM(CASE WHEN type = 'start' THEN 1 ELSE 0 END) AS starts,
@@ -86,7 +93,7 @@ export function linkTracking(surveyId: string, rangeDays: number | null, formId?
   const submits = Number(totalsRow?.submits || 0);
   const uniqueVisitors = Number(totalsRow?.uniqueVisitors || 0);
 
-  const formRows = database.prepare(`
+  const formRows = await database.prepare(`
     SELECT formId,
       SUM(CASE WHEN type = 'view' THEN 1 ELSE 0 END) AS views,
       SUM(CASE WHEN type = 'start' THEN 1 ELSE 0 END) AS starts,
@@ -119,7 +126,7 @@ export function linkTracking(surveyId: string, rangeDays: number | null, formId?
     const day = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
     seriesMap.set(day, { views: 0, starts: 0, submits: 0 });
   }
-  const seriesRows = database.prepare(`
+  const seriesRows = await database.prepare(`
     SELECT substr(at, 1, 10) AS day, type, COUNT(*) AS count
     FROM link_events WHERE ${where}
     GROUP BY day, type
@@ -134,7 +141,7 @@ export function linkTracking(surveyId: string, rangeDays: number | null, formId?
   const series = [...seriesMap.entries()].map(([date, counts]) => ({ date, ...counts }));
 
   const referrerMap: Record<string, number> = {};
-  for (const row of database.prepare(`
+  for (const row of await database.prepare(`
     SELECT referrer AS label, COUNT(*) AS value FROM link_events
     WHERE ${where} AND type = 'view' GROUP BY referrer
   `).all(...bind) as { label: string; value: number }[]) {
@@ -142,7 +149,7 @@ export function linkTracking(surveyId: string, rangeDays: number | null, formId?
     referrerMap[label] = (referrerMap[label] || 0) + Number(row.value);
   }
 
-  const devices = topCounts((database.prepare(`
+  const devices = topCounts((await database.prepare(`
     SELECT device AS label, COUNT(*) AS value FROM link_events
     WHERE ${where} AND type = 'view' GROUP BY device
   `).all(...bind) as { label: string; value: number }[]).map(row => ({
@@ -150,7 +157,7 @@ export function linkTracking(surveyId: string, rangeDays: number | null, formId?
     value: Number(row.value),
   })));
 
-  const sources = topCounts((database.prepare(`
+  const sources = topCounts((await database.prepare(`
     SELECT CASE WHEN utmSource != '' THEN utmSource ELSE 'none' END AS label, COUNT(*) AS value
     FROM link_events WHERE ${where} AND type = 'view' GROUP BY label
   `).all(...bind) as { label: string; value: number }[]).map(row => ({
@@ -158,7 +165,7 @@ export function linkTracking(surveyId: string, rangeDays: number | null, formId?
     value: Number(row.value),
   })));
 
-  const recent = (database.prepare(`
+  const recent = (await database.prepare(`
     SELECT id, formId, type, at, referrer, utmSource, device
     FROM link_events WHERE ${where}
     ORDER BY at DESC LIMIT 8
@@ -201,7 +208,7 @@ function mapActivityRow(row: {
   };
 }
 
-export function linkActivity(
+export async function linkActivity(
   surveyId: string,
   options: {
     limit: number;
@@ -212,9 +219,10 @@ export function linkActivity(
     formId?: string | null;
     type?: string | null;
   },
-): LinkActivityPage {
-  if (!db().prepare("SELECT 1 FROM surveys WHERE id = ?").get(surveyId)) fail(404, "Survey not found.");
-  const forms = db().prepare("SELECT id, title FROM forms WHERE surveyId = ?").all(surveyId) as { id: string; title: string }[];
+): Promise<LinkActivityPage> {
+  const database = await db();
+  if (!(await database.prepare("SELECT 1 FROM surveys WHERE id = ?").get(surveyId))) fail(404, "Survey not found.");
+  const forms = (await database.prepare("SELECT id, title FROM forms WHERE surveyId = ?").all(surveyId)) as { id: string; title: string }[];
   const titles = Object.fromEntries(forms.map(f => [f.id, f.title]));
   const clauses = ["e.surveyId = ?"];
   const params: string[] = [surveyId];
@@ -248,8 +256,8 @@ export function linkActivity(
   }
   const where = clauses.join(" AND ");
   const bind = [...params] as [string, ...string[]];
-  const total = Number(db().prepare(`SELECT COUNT(*) AS count FROM link_events e WHERE ${where}`).get(...bind)?.count || 0);
-  const rows = (db().prepare(`
+  const total = Number((await database.prepare(`SELECT COUNT(*) AS count FROM link_events e WHERE ${where}`).get(...bind))?.count || 0);
+  const rows = (await database.prepare(`
     SELECT e.id, e.formId, e.type, e.at, e.referrer, e.utmSource, e.device
     FROM link_events e WHERE ${where}
     ORDER BY e.at DESC, e.id DESC LIMIT ? OFFSET ?
