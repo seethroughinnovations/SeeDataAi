@@ -17,6 +17,7 @@ import {
   TabStopType,
   TableRow,
   TextRun,
+  UnderlineType,
   VerticalAlign,
   WidthType,
 } from "docx";
@@ -25,11 +26,11 @@ import { CHART_DISPLAY, renderReportChartPng } from "@/lib/export/chart-image";
 import type { GeneralBlock, GeneralReport, ReportChart, ReportTable } from "@/lib/types";
 import { readableText, withReadableNames } from "@/lib/reports/display-names";
 
-const NAVY = "1F3A5F";
-const INK = "1F2933";
-const MUTED = "5C6B7A";
-const LINE = "D5DEE8";
-const ALT_FILL = "EEF3F8";
+const NAVY = "000000";
+const INK = "000000";
+const MUTED = "404040";
+const LINE = "BFBFBF";
+const ALT_FILL = "F2F2F2";
 const PAGE_WIDTH = 9638;
 const FONT = "Calibri";
 const HEADING_FONT = "Georgia";
@@ -169,13 +170,11 @@ function wordTable(table: Pick<ReportTable, "headers" | "rows">) {
 
 function heatColor(value: number) {
   const v = Math.max(-1, Math.min(1, Number.isFinite(value) ? value : 0));
-  const from = v < 0 ? [231, 111, 81] : [255, 255, 255];
-  const to = v < 0 ? [255, 255, 255] : [31, 58, 95];
-  const amount = v < 0 ? 1 - Math.abs(v) : v;
-  return from.map((channel, i) => Math.round(channel + (to[i] - channel) * amount).toString(16).padStart(2, "0")).join("").toUpperCase();
+  const shade = Math.round(255 - Math.abs(v) * 170);
+  return shade.toString(16).padStart(2, "0").repeat(3).toUpperCase();
 }
 
-/** Correlation heat map drawn as a Word table with coloured cells, so it displays the same in Word, the preview and PDF. */
+/** Correlation heat map drawn as a Word table with grayscale cells, so it displays the same in Word, the preview and PDF. */
 function heatmapTable(chart: ReportChart) {
   const rows = chart.series?.length ? chart.series : [];
   const columns = chart.labels;
@@ -214,7 +213,7 @@ function heatmapTable(chart: ReportChart) {
           heatCell(row.name, widths[0], "FFFFFF", { bold: true, align: AlignmentType.RIGHT, keepNext: keepTogether }),
           ...columns.map((_, j) => {
             const value = row.values[j] ?? 0;
-            return heatCell(value.toFixed(2), widths[j + 1], heatColor(value), { bold: true, color: value > 0.55 ? "FFFFFF" : INK, keepNext: keepTogether });
+            return heatCell(value.toFixed(2), widths[j + 1], heatColor(value), { bold: true, color: Math.abs(value) > 0.55 ? "FFFFFF" : INK, keepNext: keepTogether });
           }),
         ],
       })),
@@ -269,7 +268,10 @@ function chartBlock(chart: ReportChart, caption: string, index: number, images: 
 }
 
 export function generalCharts(report: GeneralReport): ReportChart[] {
-  return report.sections.flatMap(section => section.blocks.flatMap(block => block.chart ? [block.chart] : []));
+  return report.sections.flatMap(section => section.blocks.flatMap(block => [
+    ...(block.chart ? [block.chart] : []),
+    ...(block.extraCharts || []).map(extra => extra.chart),
+  ]));
 }
 
 export function generalDocxName(report: GeneralReport) {
@@ -300,6 +302,9 @@ function resultBlock(block: GeneralBlock, chartIndex: () => number, images: Map<
   }
   for (const text of block.after) children.push(para(text));
   if (block.chart) children.push(...chartBlock(block.chart, block.figure || `Figure. ${block.chart.title}`, chartIndex(), images));
+  for (const extra of block.extraCharts || []) {
+    children.push(...chartBlock(extra.chart, extra.figure || `Figure. ${extra.chart.title}`, chartIndex(), images));
+  }
   return children;
 }
 
@@ -394,8 +399,15 @@ export async function buildGeneralDocx(source: GeneralReport, options: { native?
         { id: "Heading1", name: "Heading 1", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(SIZE.section, 360, 140, true) },
         { id: "Heading2", name: "Heading 2", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(SIZE.section, 360, 140, true) },
         { id: "Heading3", name: "Heading 3", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(SIZE.tableTitle, 240, 80) },
+        { id: "Heading4", name: "Heading 4", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(SIZE.body, 160, 80) },
+        { id: "Heading5", name: "Heading 5", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(SIZE.body, 160, 80) },
+        { id: "Heading6", name: "Heading 6", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(SIZE.body, 160, 80) },
+        { id: "Caption", name: "caption", basedOn: "Normal", next: "Normal", run: { font: FONT, italics: true, size: SIZE.caption, color: MUTED } },
         { id: "TOC1", name: "toc 1", basedOn: "Normal", next: "Normal", run: { font: FONT, size: SIZE.body, color: INK }, paragraph: { spacing: { before: 0, after: 80, line: LINE_HEIGHT } } },
         { id: "TOC2", name: "toc 2", basedOn: "Normal", next: "Normal", run: { font: FONT, size: SIZE.body, color: INK }, paragraph: { spacing: { before: 0, after: 80, line: LINE_HEIGHT }, indent: { left: 240 } } },
+      ],
+      characterStyles: [
+        { id: "Hyperlink", name: "Hyperlink", basedOn: "DefaultParagraphFont", run: { color: "000000", underline: { type: UnderlineType.SINGLE, color: "000000" } } },
       ],
     },
     sections: [{

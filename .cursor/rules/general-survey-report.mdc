@@ -1,0 +1,22 @@
+---
+description: Rules that general survey report generation must follow
+globs: server/analytics/general/**,server/ai/general-report.ts,lib/export/general-docx.ts,lib/export/general-charts.ts,lib/export/chart-image.ts,lib/reports/general-blocks.ts
+alwaysApply: false
+---
+
+# General survey report rules
+
+These rules come from the corrections in `correction.docx`. General survey report generation must follow them.
+
+1. Categorical table titles use `Table N. {Variable} distribution of participants (N = {Total})`.
+2. Continuous table titles use `Table N. Descriptive statistics for participant {variable} (N = {Total})`. Write the variable name in lower case, except for acronyms such as BMI.
+3. Group comparison table titles use `Table N. Comparison of {outcome} by {group} (N = {Total})`.
+4. Result tables and their summaries omit missing-value rows, the Missing column, table descriptions about missing answers, and sentences such as “0 answers were missing”, even when values are missing. The data quality section and the executive data-quality line keep the overall missing-answer count.
+5. Figure captions omit “the axis starts at zero”. Percentage charts use an axis from 0% to 100%, and their values and labels show the correct percentages.
+6. Discrete numeric variables, meaning variables whose valid values are all whole numbers and that have a small number of distinct values, such as age, grade, and family size, use a bar chart with one bar for each distinct value. Other continuous variables keep the histogram.
+7. Before and after variables that form a pair, such as Pre Score and Post Score, share one descriptive statistics table with one row per variable. The paired comparison stays in “Change over time”.
+8. The 100% stacked agreement chart shows the percentage on each segment, matching the agreement table, on a 0% to 100% axis.
+9. Crosstab cells show the count, the row percentage, and the column percentage. The table note says that both percentages are shown.
+10. The general survey report uses only black, white, and gray for text, headings, table headers, row shading, borders, the header and footer, and charts. The inferential analysis report keeps its own colors.
+
+The AI narrative must follow the same wording. Summaries, findings, conclusions, and recommendations must not mention missing answers in individual results, and figure text must not say that the axis starts at zero.

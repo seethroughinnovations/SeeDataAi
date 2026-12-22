@@ -106,17 +106,17 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
   return lines.slice(0, 3);
 }
 
-function drawFrame(ctx: CanvasRenderingContext2D, width: number, height: number) {
+function drawFrame(ctx: CanvasRenderingContext2D, width: number, height: number, grayscale = false) {
   ctx.fillStyle = CARD;
   ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = FRAME;
+  ctx.strokeStyle = grayscale ? "#D9D9D9" : FRAME;
   ctx.lineWidth = 2;
   roundRect(ctx, 8, 8, width - 16, height - 16, 18);
   ctx.stroke();
 }
 
-function drawHeading(ctx: CanvasRenderingContext2D, chart: ReportChart, width: number) {
-  ctx.fillStyle = INK;
+function drawHeading(ctx: CanvasRenderingContext2D, chart: ReportChart, width: number, grayscale = false) {
+  ctx.fillStyle = grayscale ? "#000000" : INK;
   ctx.font = "600 28px Calibri, Segoe UI, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
@@ -124,14 +124,14 @@ function drawHeading(ctx: CanvasRenderingContext2D, chart: ReportChart, width: n
   titleLines.forEach((line, i) => ctx.fillText(line, 36, 28 + i * 32));
   const subtitleY = 28 + titleLines.length * 32 + 4;
   if (chart.subtitle) {
-    ctx.fillStyle = MUTED;
+    ctx.fillStyle = grayscale ? "#404040" : MUTED;
     ctx.font = "400 18px Calibri, Segoe UI, sans-serif";
     ctx.fillText(chart.subtitle, 36, subtitleY);
   }
   return subtitleY + (chart.subtitle ? 34 : 18);
 }
 
-function drawLegend(ctx: CanvasRenderingContext2D, items: { label: string; color: string }[], x: number, y: number, maxWidth: number) {
+function drawLegend(ctx: CanvasRenderingContext2D, items: { label: string; color: string }[], x: number, y: number, maxWidth: number, grayscale = false) {
   ctx.font = "500 16px Calibri, Segoe UI, sans-serif";
   ctx.textBaseline = "middle";
   let cursor = x;
@@ -145,7 +145,13 @@ function drawLegend(ctx: CanvasRenderingContext2D, items: { label: string; color
     ctx.fillStyle = item.color;
     roundRect(ctx, cursor, row - 7, 14, 14, 3);
     ctx.fill();
-    ctx.fillStyle = INK;
+    if (grayscale) {
+      ctx.strokeStyle = "#404040";
+      ctx.lineWidth = 1;
+      roundRect(ctx, cursor, row - 7, 14, 14, 3);
+      ctx.stroke();
+    }
+    ctx.fillStyle = grayscale ? "#000000" : INK;
     ctx.textAlign = "left";
     ctx.fillText(item.label, cursor + 20, row);
     cursor += width + 16;
@@ -213,7 +219,13 @@ function drawPie(ctx: CanvasRenderingContext2D, chart: ReportChart, top: number,
   });
 }
 
-function drawCartesian(ctx: CanvasRenderingContext2D, chart: ReportChart, top: number, width: number, height: number, kind: "bar" | "grouped" | "line") {
+function drawCartesian(ctx: CanvasRenderingContext2D, chart: ReportChart, top: number, width: number, height: number, kind: "bar" | "grouped" | "line", grayscale = false) {
+  const palette = grayscale ? GENERAL_PALETTE.map(color => `#${color}`) : PALETTE;
+  const ink = grayscale ? "#000000" : INK;
+  const muted = grayscale ? "#404040" : MUTED;
+  const grid = grayscale ? "#D9D9D9" : GRID;
+  const axis = grayscale ? "#808080" : AXIS;
+  const plot = grayscale ? "#FAFAFA" : PLOT;
   const series = seriesOf(chart);
   const grouped = kind === "grouped" || series.length > 1;
   const { min: yMin, max: yMax, ticks } = axisDomain(chart, series);
@@ -221,8 +233,8 @@ function drawCartesian(ctx: CanvasRenderingContext2D, chart: ReportChart, top: n
   const right = width - 40;
   const legendNeeded = grouped || series.length > 1;
   const bottom = height - (chart.labels.some(label => label.length > 12) || chart.labels.length > 5 ? 128 : 86);
-  const plotTop = legendNeeded ? drawLegend(ctx, series.map((item, i) => ({ label: item.name, color: PALETTE[i % PALETTE.length] })), left, top + 8, right - left) + 8 : top + 8;
-  ctx.fillStyle = PLOT;
+  const plotTop = legendNeeded ? drawLegend(ctx, series.map((item, i) => ({ label: item.name, color: palette[i % palette.length] })), left, top + 8, right - left, grayscale) + 8 : top + 8;
+  ctx.fillStyle = plot;
   roundRect(ctx, left, plotTop, right - left, bottom - plotTop, 10);
   ctx.fill();
 
@@ -231,18 +243,18 @@ function drawCartesian(ctx: CanvasRenderingContext2D, chart: ReportChart, top: n
   ctx.textBaseline = "middle";
   for (const value of ticks) {
     const y = bottom - ((value - yMin) / (yMax - yMin)) * (bottom - plotTop);
-    ctx.strokeStyle = GRID;
+    ctx.strokeStyle = grid;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(left, y);
     ctx.lineTo(right, y);
     ctx.stroke();
-    ctx.fillStyle = MUTED;
+    ctx.fillStyle = muted;
     ctx.fillText(formatTick(value), left - 10, y);
   }
 
   const zeroY = bottom - ((0 - yMin) / (yMax - yMin)) * (bottom - plotTop);
-  ctx.strokeStyle = AXIS;
+  ctx.strokeStyle = axis;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(left, zeroY);
@@ -258,7 +270,7 @@ function drawCartesian(ctx: CanvasRenderingContext2D, chart: ReportChart, top: n
 
   if (kind === "line") {
     series.forEach((item, s) => {
-      ctx.strokeStyle = PALETTE[s % PALETTE.length];
+      ctx.strokeStyle = palette[s % palette.length];
       ctx.lineWidth = 3;
       ctx.beginPath();
       item.values.forEach((value, i) => {
@@ -275,7 +287,7 @@ function drawCartesian(ctx: CanvasRenderingContext2D, chart: ReportChart, top: n
         ctx.beginPath();
         ctx.arc(x, y, 6, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = PALETTE[s % PALETTE.length];
+        ctx.strokeStyle = palette[s % palette.length];
         ctx.lineWidth = 3;
         ctx.stroke();
       });
@@ -289,7 +301,8 @@ function drawCartesian(ctx: CanvasRenderingContext2D, chart: ReportChart, top: n
         const y = yOf(Math.max(value, 0));
         const h = Math.abs(yOf(value) - zeroY);
         const barTop = value >= 0 ? yOf(value) : zeroY;
-        ctx.fillStyle = PALETTE[(grouped ? s : i) % PALETTE.length];
+        ctx.fillStyle = palette[(grouped ? s : i) % palette.length];
+        if (grayscale && !grouped) ctx.fillStyle = "#404040";
         const radius = Math.min(8, barWidth / 2, Math.max(h, 1) / 2);
         if (Math.abs(value) < 1e-9) {
           roundRect(ctx, x, zeroY - 5, barWidth, 5, 2);
@@ -321,7 +334,7 @@ function drawCartesian(ctx: CanvasRenderingContext2D, chart: ReportChart, top: n
           const cx = x + barWidth / 2;
           const y1 = Math.max(plotTop, yOf(value + err));
           const y2 = Math.min(bottom, yOf(value - err));
-          ctx.strokeStyle = INK;
+          ctx.strokeStyle = ink;
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.moveTo(cx, y1);
@@ -333,7 +346,7 @@ function drawCartesian(ctx: CanvasRenderingContext2D, chart: ReportChart, top: n
           ctx.stroke();
         }
 
-        ctx.fillStyle = INK;
+        ctx.fillStyle = ink;
         ctx.font = "600 14px Calibri, Segoe UI, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = value >= 0 ? "bottom" : "top";
@@ -343,7 +356,7 @@ function drawCartesian(ctx: CanvasRenderingContext2D, chart: ReportChart, top: n
     });
   }
 
-  ctx.fillStyle = MUTED;
+  ctx.fillStyle = muted;
   ctx.font = "400 15px Calibri, Segoe UI, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
@@ -371,7 +384,7 @@ function drawCartesian(ctx: CanvasRenderingContext2D, chart: ReportChart, top: n
     ctx.save();
     ctx.translate(28, (plotTop + bottom) / 2);
     ctx.rotate(-Math.PI / 2);
-    ctx.fillStyle = MUTED;
+    ctx.fillStyle = muted;
     ctx.font = "500 16px Calibri, Segoe UI, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -399,7 +412,7 @@ function drawHorizontal(ctx: CanvasRenderingContext2D, chart: ReportChart, top: 
   const left = 330;
   const right = width - 90;
   const legend = series.length > 1;
-  const legendBottom = legend ? drawLegend(ctx, series.map((item, i) => ({ label: item.name, color: colors[i] })), 36, top + 10, width - 72) + 10 : top + 8;
+  const legendBottom = legend ? drawLegend(ctx, series.map((item, i) => ({ label: item.name, color: colors[i] })), 36, top + 10, width - 72, true) + 10 : top + 8;
   const bottom = height - 78;
   const count = Math.max(chart.labels.length, 1);
   const slot = (bottom - legendBottom) / count;
@@ -417,21 +430,21 @@ function drawHorizontal(ctx: CanvasRenderingContext2D, chart: ReportChart, top: 
   const ticks = percent && max === 100 ? [0, 20, 40, 60, 80, 100] : [0, 0.25, 0.5, 0.75, 1].map(part => Number((part * max).toFixed(2)));
   for (const tick of ticks) {
     const x = xOf(tick);
-    ctx.strokeStyle = GRID;
+    ctx.strokeStyle = "#D9D9D9";
     ctx.beginPath();
     ctx.moveTo(x, legendBottom);
     ctx.lineTo(x, bottom);
     ctx.stroke();
-    ctx.fillStyle = MUTED;
+    ctx.fillStyle = "#404040";
     ctx.fillText(`${formatTick(tick)}${percent ? "%" : ""}`, x, bottom + 8);
   }
-  ctx.fillStyle = MUTED;
+  ctx.fillStyle = "#404040";
   ctx.font = "500 16px Calibri, Segoe UI, sans-serif";
   ctx.fillText(chart.metricLabel, (left + right) / 2, bottom + 36);
 
   chart.labels.forEach((label, i) => {
     const center = legendBottom + slot * i + slot / 2;
-    ctx.fillStyle = INK;
+    ctx.fillStyle = "#000000";
     ctx.font = "500 16px Calibri, Segoe UI, sans-serif";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
@@ -442,13 +455,38 @@ function drawHorizontal(ctx: CanvasRenderingContext2D, chart: ReportChart, top: 
       series.forEach((item, s) => {
         const value = Math.max(0, item.values[i] ?? 0);
         const w = (value / total) * (right - left);
-        ctx.fillStyle = colors[s];
-        ctx.fillRect(cursor, center - barHeight / 2, w, barHeight);
-        if (w > 42) {
-          ctx.fillStyle = s === 2 || colors[s].toUpperCase() === "#CFCFCF" || colors[s].toUpperCase() === "#E9C46A" || colors[s].toUpperCase() === "#A8DAD3" ? INK : "#FFFFFF";
-          ctx.font = "600 13px Calibri, Segoe UI, sans-serif";
-          ctx.textAlign = "center";
-          ctx.fillText(`${value.toFixed(1)}%`, cursor + w / 2, center);
+        if (w > 0) {
+          ctx.fillStyle = colors[s];
+          ctx.fillRect(cursor, center - barHeight / 2, w, barHeight);
+          ctx.strokeStyle = "#404040";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(cursor, center - barHeight / 2, w, barHeight);
+        }
+        const label = `${value.toFixed(1)}%`;
+        ctx.font = "600 13px Calibri, Segoe UI, sans-serif";
+        if (value > 0) {
+          const hex = parseInt(colors[s].replace("#", ""), 16);
+          const light = ((hex >> 16) & 255) * 0.299 + ((hex >> 8) & 255) * 0.587 + (hex & 255) * 0.114;
+          const textWidth = ctx.measureText(label).width;
+          ctx.fillStyle = light < 140 ? "#FFFFFF" : "#000000";
+          if (w >= textWidth + 6) {
+            ctx.textAlign = "center";
+            ctx.fillText(label, cursor + w / 2, center);
+          } else {
+            // A narrow segment keeps its label inside the bar, on a background in the segment colour.
+            const before = series.slice(0, s).some(other => (other.values[i] ?? 0) > 0);
+            const after = series.slice(s + 1).some(other => (other.values[i] ?? 0) > 0);
+            const boxWidth = textWidth + 4;
+            let boxLeft = cursor + w / 2 - boxWidth / 2;
+            if (!after) boxLeft = cursor + w - boxWidth - 2;
+            else if (!before) boxLeft = cursor + 2;
+            boxLeft = Math.max(left, Math.min(boxLeft, right - boxWidth));
+            ctx.fillStyle = colors[s];
+            ctx.fillRect(boxLeft, center - 9, boxWidth, 18);
+            ctx.fillStyle = light < 140 ? "#FFFFFF" : "#000000";
+            ctx.textAlign = "center";
+            ctx.fillText(label, boxLeft + boxWidth / 2, center);
+          }
         }
         cursor += w;
       });
@@ -460,13 +498,13 @@ function drawHorizontal(ctx: CanvasRenderingContext2D, chart: ReportChart, top: 
       const y = center - groupHeight / 2 + s * barHeight;
       ctx.fillStyle = series.length > 1 ? colors[s] : `#${GENERAL_PALETTE[0]}`;
       ctx.fillRect(left, y + 1, Math.max(0, xOf(value) - left), Math.max(1, barHeight - 2));
-      ctx.fillStyle = INK;
+      ctx.fillStyle = "#000000";
       ctx.font = "600 13px Calibri, Segoe UI, sans-serif";
       ctx.textAlign = "left";
       ctx.fillText(`${formatTick(value)}${percent ? "%" : ""}`, xOf(value) + 6, y + barHeight / 2);
     });
   });
-  ctx.strokeStyle = AXIS;
+  ctx.strokeStyle = "#808080";
   ctx.beginPath();
   ctx.moveTo(left, legendBottom);
   ctx.lineTo(left, bottom);
@@ -485,10 +523,10 @@ function drawScatter(ctx: CanvasRenderingContext2D, chart: ReportChart, top: num
   const yMin = Math.min(0, ...ys), yMax = Math.max(1, ...ys);
   const xOf = (value: number) => left + ((value - xMin) / (xMax - xMin || 1)) * (right - left);
   const yOf = (value: number) => bottom - ((value - yMin) / (yMax - yMin || 1)) * (bottom - plotTop);
-  ctx.fillStyle = PLOT;
+  ctx.fillStyle = "#FAFAFA";
   ctx.fillRect(left, plotTop, right - left, bottom - plotTop);
-  ctx.strokeStyle = GRID;
-  ctx.fillStyle = MUTED;
+  ctx.strokeStyle = "#D9D9D9";
+  ctx.fillStyle = "#404040";
   ctx.font = "400 15px Calibri, Segoe UI, sans-serif";
   for (let i = 0; i <= 5; i++) {
     const yValue = yMin + ((yMax - yMin) * i) / 5;
@@ -506,7 +544,7 @@ function drawScatter(ctx: CanvasRenderingContext2D, chart: ReportChart, top: num
     ctx.arc(xOf(point.x), yOf(point.y), 5, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.fillStyle = MUTED;
+  ctx.fillStyle = "#404040";
   ctx.textAlign = "center";
   ctx.fillText(chart.subtitle.replace(/^x:\s*/i, "").split("|")[0], (left + right) / 2, bottom + 38);
   ctx.save();
@@ -518,11 +556,8 @@ function drawScatter(ctx: CanvasRenderingContext2D, chart: ReportChart, top: num
 
 function heatColor(value: number) {
   const v = Math.max(-1, Math.min(1, value));
-  const from = v < 0 ? [231, 111, 81] : [255, 255, 255];
-  const to = v < 0 ? [255, 255, 255] : [31, 58, 95];
-  const amount = Math.abs(v);
-  const rgb = from.map((channel, i) => Math.round(channel + (to[i] - channel) * amount));
-  return `rgb(${rgb.join(",")})`;
+  const shade = Math.round(255 - Math.abs(v) * 170);
+  return `rgb(${shade},${shade},${shade})`;
 }
 
 function drawHeatmap(ctx: CanvasRenderingContext2D, chart: ReportChart, top: number, width: number, height: number) {
@@ -536,14 +571,14 @@ function drawHeatmap(ctx: CanvasRenderingContext2D, chart: ReportChart, top: num
     ctx.save();
     ctx.translate(left + j * size + size / 2, topGrid - 10);
     ctx.rotate(-Math.PI / 5);
-    ctx.fillStyle = INK;
+    ctx.fillStyle = "#000000";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(truncate(ctx, label, 180), 0, 0);
     ctx.restore();
   });
   rows.forEach((row, i) => {
-    ctx.fillStyle = INK;
+    ctx.fillStyle = "#000000";
     ctx.font = "500 15px Calibri, Segoe UI, sans-serif";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
@@ -563,7 +598,7 @@ function drawHeatmap(ctx: CanvasRenderingContext2D, chart: ReportChart, top: num
 
 function drawGeneralColumns(ctx: CanvasRenderingContext2D, chart: ReportChart, top: number, width: number, height: number) {
   const copy = { ...chart, type: chart.type === "histogram" ? "bar" : chart.type };
-  drawCartesian(ctx, copy, top, width, height, chart.series?.length ? "grouped" : "bar");
+  drawCartesian(ctx, copy, top, width, height, chart.series?.length ? "grouped" : "bar", true);
 }
 
 function drawGeneralChart(ctx: CanvasRenderingContext2D, chart: ReportChart, top: number, width: number, height: number) {
@@ -583,8 +618,9 @@ export function renderReportChartCanvas(chart: ReportChart) {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Could not draw the report chart.");
   ctx.imageSmoothingEnabled = true;
-  drawFrame(ctx, canvas.width, canvas.height);
-  const top = drawHeading(ctx, chart, canvas.width);
+  const general = ["hbar", "stackedbar", "groupedhbar", "histogram", "scatter", "heatmap", "generalbar", "generalgrouped"].includes(chart.type.toLowerCase());
+  drawFrame(ctx, canvas.width, canvas.height, general);
+  const top = drawHeading(ctx, chart, canvas.width, general);
   const type = chart.type.toLowerCase();
   if (drawGeneralChart(ctx, chart, top, canvas.width, canvas.height)) return canvas;
   if (type === "doughnut" || type === "pie") drawPie(ctx, chart, top, canvas.width, canvas.height, type === "doughnut");

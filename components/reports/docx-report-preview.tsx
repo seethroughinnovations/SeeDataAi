@@ -130,6 +130,6 @@ export function GeneralDocxPreview({
     build={build}
     blob={blob}
     onBlob={onBlob}
-    note="The download contains native, editable Word charts; this preview shows them as images. Correlation heat maps are shown as coloured tables."
+    note="The download contains native, editable Word charts; this preview shows them as images. Correlation heat maps are shown as grayscale tables."
   />;
 }

@@ -61,6 +61,8 @@ export interface GeneralBlock {
   extraSummaries: { label: string; text: string }[];
   chart?: ReportChart;
   figure?: string;
+  /** Further charts shown after the first chart, such as the second chart of a combined before-and-after table. */
+  extraCharts?: { chart: ReportChart; figure?: string }[];
   after: string[];
   extraTables?: ReportTable[];
   /** Numbers and phrases the narrative for this block may use. */

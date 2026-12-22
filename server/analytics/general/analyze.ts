@@ -1,8 +1,10 @@
 import type { GeneralBlock, GeneralCalculationPlan, GeneralPlannedAnalysis, GeneralReport, GeneralSection, ReportChart } from "@/lib/types";
+import { readableName } from "@/lib/reports/display-names";
 import { median, mean, sd } from "@/server/analytics/stats/descriptive";
 import {
-  TYPE_LABELS, categoryOrder, categoryValue, isNumericVariable, type GeneralDataset, type GeneralRow, type GeneralVariable,
+  POST_RE, TYPE_LABELS, categoryOrder, categoryValue, isNumericVariable, type GeneralDataset, type GeneralRow, type GeneralVariable,
 } from "./dataset";
+import { findPrePostPairs } from "./plan";
 import {
   ALPHA, CAUTION_SIZE, PRIVACY_SIZE, alphaReading, anovaEffectLabel, anovaTemplate, chiSquareTemplate, cramerLabel,
   cronbachTemplate, dLabel, excessKurtosis, fisher2x2, fisherMonteCarlo, formatNumber, formatP, formatPercent,
@@ -66,6 +68,25 @@ function nextFigure(ctx: Context) {
   return ctx.figure;
 }
 
+/** Total respondents used for N in table titles. */
+function totalRespondents(ctx: Context) {
+  return ctx.rows.length;
+}
+
+/** Variable name inside "participant ...", in lower case except for acronyms such as BMI. */
+function participantName(label: string) {
+  const readable = label.includes("_") ? readableName(label) : label;
+  return readable.split(/\s+/).filter(Boolean).map(word => {
+    const letters = word.replace(/[^A-Za-z]/g, "");
+    if (letters.length > 1 && letters === letters.toUpperCase()) return word;
+    return word.toLowerCase();
+  }).join(" ");
+}
+
+function continuousTitleName(label: string) {
+  return participantName(label);
+}
+
 function block(input: Partial<GeneralBlock> & Pick<GeneralBlock, "id" | "title" | "table" | "summary">): GeneralBlock {
   return {
     notes: [],
@@ -92,6 +113,7 @@ function finishEvidence(item: GeneralBlock) {
     item.chart?.title || "",
     item.chart?.subtitle || "",
     ...(item.chart?.labels || []),
+    ...(item.extraCharts || []).flatMap(extra => [extra.figure || "", extra.chart.title, extra.chart.subtitle, ...extra.chart.labels]),
   ].join(" ");
   return item;
 }
@@ -111,27 +133,25 @@ function countsFor(variable: GeneralVariable) {
 }
 
 function categoricalBlock(ctx: Context, variable: GeneralVariable): GeneralBlock {
-  const { items, missing } = countsFor(variable);
+  const { items } = countsFor(variable);
   const valid = items.reduce((sum, item) => sum + item.count, 0);
   const ordered = variable.type === "rating" || items.every(item => Number.isFinite(Number(item.label)))
     ? categoryOrder(variable, items.map(item => item.label)).map(label => items.find(item => item.label === label)!)
     : sortCounts(items);
-  const scope = ctx.rows.filter(row => row.formId === variable.formId).length;
   const rows = ordered.map(item => {
     const interval = wilson(item.count, valid);
     return [item.label, String(item.count), formatPercent(pct(item.count, valid)), ciPercent(interval.low, interval.high)];
   });
-  rows.push(["Missing", String(missing), "—", "—"]);
   rows.push(["Total answered", String(valid), valid ? "100%" : "—", "—"]);
   const number = nextTable(ctx);
   const top = sortCounts(ordered)[0];
   const tied = top ? sortCounts(ordered).filter(item => item.count === top.count && !lastCategories(item.label)) : [];
   const summary = !valid
-    ? `${variable.label} has no answered values among ${scope} respondents.`
+    ? `${variable.label} has no answered values.`
     : top && tied.length > 1
-      ? `${variable.label}: ${tied.map(item => item.label).join(" and ")} were equally the most common answers, each given by ${top.count} of ${valid} respondents who answered (${formatPercent(pct(top.count, valid))}, 95% CI ${ciPercent(wilson(top.count, valid).low, wilson(top.count, valid).high)}). ${missing} ${missing === 1 ? "answer was" : "answers were"} missing.${ordered.length > 1 ? ` ${ordered.length} categories were recorded.` : ""}`
+      ? `${variable.label}: ${tied.map(item => item.label).join(" and ")} were equally the most common answers, each given by ${top.count} of ${valid} respondents who answered (${formatPercent(pct(top.count, valid))}, 95% CI ${ciPercent(wilson(top.count, valid).low, wilson(top.count, valid).high)}).${ordered.length > 1 ? ` ${ordered.length} categories were recorded.` : ""}`
       : top
-      ? `${variable.label}: the most common answer was ${top.label}, given by ${top.count} of ${valid} respondents who answered (${formatPercent(pct(top.count, valid))}, 95% CI ${ciPercent(wilson(top.count, valid).low, wilson(top.count, valid).high)}). ${missing} ${missing === 1 ? "answer was" : "answers were"} missing.${ordered.length > 1 ? ` ${ordered.length} categories were recorded.` : ""}`
+      ? `${variable.label}: the most common answer was ${top.label}, given by ${top.count} of ${valid} respondents who answered (${formatPercent(pct(top.count, valid))}, 95% CI ${ciPercent(wilson(top.count, valid).low, wilson(top.count, valid).high)}).${ordered.length > 1 ? ` ${ordered.length} categories were recorded.` : ""}`
       : `${variable.label} has no answered values.`;
   const shown = chartSubset(ordered.map(item => ({ ...item })));
   const figure = nextFigure(ctx);
@@ -151,34 +171,40 @@ function categoricalBlock(ctx: Context, variable: GeneralVariable): GeneralBlock
   }
   return finishEvidence(block({
     id: `categorical:${variable.key}`,
-    title: `Table ${number}. ${variable.label}: counts and percentages`,
+    title: `Table ${number}. ${variable.label} distribution of participants (N = ${totalRespondents(ctx)})`,
     table: {
-      title: `${variable.label}: counts and percentages`,
-      description: missing ? `${missing} missing ${missing === 1 ? "answer" : "answers"} among ${scope} respondents.` : `All ${scope} respondents answered.`,
+      title: `${variable.label} distribution of participants (N = ${totalRespondents(ctx)})`,
+      description: "",
       headers: [variable.label, "Count", "% of valid", "95% CI"],
       rows,
     },
     summary,
     chart,
-    figure: `Figure ${figure}. Horizontal bar chart of ${variable.label}${variable.type === "rating" ? ", in scale order" : ", sorted from highest to lowest"}; the axis starts at zero.${shown.note}`,
+    figure: `Figure ${figure}. Horizontal bar chart of ${variable.label}${variable.type === "rating" ? ", in scale order" : ", sorted from highest to lowest"}.${shown.note}`,
     strength: top && valid ? pct(top.count, valid) / 100 : 0,
   }));
 }
 
-function continuousBlock(ctx: Context, variable: GeneralVariable): GeneralBlock {
-  const values = variable.numbers.filter((value): value is number => value !== null);
-  const scope = ctx.rows.filter(row => row.formId === variable.formId).length;
-  const missing = scope - values.length;
+const DISCRETE_VALUE_LIMIT = 15;
+
+function continuousValues(variable: GeneralVariable) {
+  return variable.numbers.filter((value): value is number => value !== null);
+}
+
+/** Whole-number variables with few distinct values, such as age, grade and family size. */
+function isDiscrete(values: number[]) {
+  if (!values.length || !values.every(value => Number.isInteger(value))) return false;
+  const distinct = new Set(values).size;
+  return distinct >= 1 && distinct <= DISCRETE_VALUE_LIMIT;
+}
+
+function continuousRow(variable: GeneralVariable) {
+  const values = continuousValues(variable);
   const n = values.length;
   const interval = meanInterval(values);
-  const skew = skewness(values);
-  const kurtosis = excessKurtosis(values);
-  const skewed = shapeIsSkewed(values);
-  const number = nextTable(ctx);
-  const rows = [[
+  return [
     variable.label,
     String(n),
-    String(missing),
     formatNumber(mean(values)),
     formatNumber(sd(values)),
     n ? formatNumber(Math.min(...values)) : "—",
@@ -187,25 +213,45 @@ function continuousBlock(ctx: Context, variable: GeneralVariable): GeneralBlock 
     formatNumber(quartileInclusive(values, 0.75)),
     n ? formatNumber(Math.max(...values)) : "—",
     ciNumber(interval.low, interval.high),
-    formatNumber(skew),
-    formatNumber(kurtosis),
-  ]];
-  const summary = n < 2
-    ? `${variable.label}: ${n} valid ${n === 1 ? "answer" : "answers"} and ${missing} missing, which is too few to describe the spread.`
-    : `${variable.label}: mean ${formatNumber(mean(values))} (SD ${formatNumber(sd(values))}, 95% CI ${ciNumber(interval.low, interval.high)}), median ${formatNumber(median(values))}, range ${formatNumber(Math.min(...values))} to ${formatNumber(Math.max(...values))}, based on ${n} valid answers with ${missing} missing. ${skewed ? `The distribution is skewed or heavy-tailed (skewness ${formatNumber(skew)}, excess kurtosis ${formatNumber(kurtosis)}), so prefer the median and non-parametric tests.` : `The distribution is roughly normal (skewness ${formatNumber(skew)}, excess kurtosis ${formatNumber(kurtosis)}): mean and parametric tests suit.`}`;
-  const bins = histogramBins(values, 10);
+    formatNumber(skewness(values)),
+    formatNumber(excessKurtosis(values)),
+  ];
+}
+
+function continuousSummary(variable: GeneralVariable) {
+  const values = continuousValues(variable);
+  const n = values.length;
+  const interval = meanInterval(values);
+  const skew = skewness(values);
+  const kurtosis = excessKurtosis(values);
+  if (n < 2) return `${variable.label}: ${n} valid ${n === 1 ? "answer" : "answers"}, which is too few to describe the spread.`;
+  return `${variable.label}: mean ${formatNumber(mean(values))} (SD ${formatNumber(sd(values))}, 95% CI ${ciNumber(interval.low, interval.high)}), median ${formatNumber(median(values))}, range ${formatNumber(Math.min(...values))} to ${formatNumber(Math.max(...values))}, based on ${n} valid answers. ${shapeIsSkewed(values) ? `The distribution is skewed or heavy-tailed (skewness ${formatNumber(skew)}, excess kurtosis ${formatNumber(kurtosis)}), so prefer the median and non-parametric tests.` : `The distribution is roughly normal (skewness ${formatNumber(skew)}, excess kurtosis ${formatNumber(kurtosis)}): mean and parametric tests suit.`}`;
+}
+
+function continuousChart(ctx: Context, variable: GeneralVariable): { chart: ReportChart; figure: string } | undefined {
+  const values = continuousValues(variable);
+  if (!values.length) return undefined;
   const figure = nextFigure(ctx);
-  return finishEvidence(block({
-    id: `continuous:${variable.key}`,
-    title: `Table ${number}. ${variable.label}: descriptive statistics`,
-    table: {
-      title: `${variable.label}: descriptive statistics`,
-      description: "Standard deviation uses n − 1. Quartiles use the inclusive method. The 95% CI is for the mean.",
-      headers: ["Column", "N", "Missing", "Mean", "SD", "Min", "Q1", "Median", "Q3", "Max", "95% CI", "Skewness", "Excess kurtosis"],
-      rows,
-    },
-    summary,
-    chart: n ? {
+  if (isDiscrete(values)) {
+    const counts = new Map<number, number>();
+    for (const value of values) counts.set(value, (counts.get(value) || 0) + 1);
+    const ordered = [...counts.entries()].sort((a, b) => a[0] - b[0]);
+    return {
+      chart: {
+        title: `${variable.label}: distribution`,
+        subtitle: "Bar chart with one bar for each value",
+        type: "generalbar",
+        metricLabel: "Count",
+        labels: ordered.map(([value]) => String(value)),
+        values: ordered.map(([, count]) => count),
+        insight: "",
+      },
+      figure: `Figure ${figure}. Bar chart of ${variable.label}, with one bar for each value.`,
+    };
+  }
+  const bins = histogramBins(values, 10);
+  return {
+    chart: {
       title: `${variable.label}: distribution`,
       subtitle: "Histogram with 10 equal bins from the minimum to the maximum",
       type: "histogram",
@@ -213,8 +259,31 @@ function continuousBlock(ctx: Context, variable: GeneralVariable): GeneralBlock 
       labels: bins.labels,
       values: bins.counts,
       insight: "",
-    } : undefined,
-    figure: n ? `Figure ${figure}. Histogram of ${variable.label} with 10 bins.` : undefined,
+    },
+    figure: `Figure ${figure}. Histogram of ${variable.label} with 10 bins.`,
+  };
+}
+
+function continuousBlock(ctx: Context, variables: GeneralVariable[]): GeneralBlock {
+  const number = nextTable(ctx);
+  const names = variables.map(variable => continuousTitleName(variable.label));
+  const nameText = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+  const title = `Descriptive statistics for participant ${nameText} (N = ${totalRespondents(ctx)})`;
+  const charts = variables.map(variable => continuousChart(ctx, variable)).filter((item): item is { chart: ReportChart; figure: string } => Boolean(item));
+  const [first, ...rest] = charts;
+  return finishEvidence(block({
+    id: `continuous:${variables.map(variable => variable.key).join("|")}`,
+    title: `Table ${number}. ${title}`,
+    table: {
+      title,
+      description: "Standard deviation uses n − 1. Quartiles use the inclusive method. The 95% CI is for the mean.",
+      headers: ["Column", "N", "Mean", "SD", "Min", "Q1", "Median", "Q3", "Max", "95% CI", "Skewness", "Excess kurtosis"],
+      rows: variables.map(continuousRow),
+    },
+    summary: variables.map(continuousSummary).join(" "),
+    chart: first?.chart,
+    figure: first?.figure,
+    extraCharts: rest.length ? rest : undefined,
     strength: 0.2,
   }));
 }
@@ -269,7 +338,7 @@ function multiselectBlock(ctx: Context, variable: GeneralVariable): GeneralBlock
       values: shown.items.map(item => Number((Number.isFinite(pct(item.count, base)) ? pct(item.count, base) : 0).toFixed(1))),
       insight: "",
     },
-    figure: `Figure ${figure}. Horizontal bar chart of ${variable.label}, sorted from highest to lowest; the axis starts at zero.${shown.note}`,
+    figure: `Figure ${figure}. Horizontal bar chart of ${variable.label}, sorted from highest to lowest.${shown.note}`,
     strength: top && base ? (pct(top.count, base) / 100) * 0.8 : 0,
   }));
 }
@@ -461,9 +530,9 @@ function compareBlock(ctx: Context, outcome: GeneralVariable, group: GeneralVari
   const figure = nextFigure(ctx);
   return finishEvidence(block({
     id: `compare:${outcome.key}:${group.key}`,
-    title: `Table ${number}. ${outcome.label} by ${group.label}`,
+    title: `Table ${number}. Comparison of ${participantName(outcome.label)} by ${participantName(group.label)} (N = ${totalRespondents(ctx)})`,
     table: {
-      title: `${outcome.label} by ${group.label}`,
+      title: `Comparison of ${participantName(outcome.label)} by ${participantName(group.label)} (N = ${totalRespondents(ctx)})`,
       description: "Each group shows the number of answers, mean, standard deviation, median and 95% confidence interval of the mean.",
       headers: ["Group", "N", "Mean", "SD", "Median", "95% CI"],
       rows,
@@ -484,7 +553,7 @@ function compareBlock(ctx: Context, outcome: GeneralVariable, group: GeneralVari
       }),
       insight: "",
     },
-    figure: `Figure ${figure}. Column chart of group means for ${outcome.label} by ${group.label}, with 95% confidence intervals; the axis starts at zero.`,
+    figure: `Figure ${figure}. Column chart of group means for ${outcome.label} by ${group.label}, with 95% confidence intervals.`,
     strength,
   }));
 }
@@ -508,11 +577,12 @@ function crosstabBlock(ctx: Context, rowVariable: GeneralVariable, columnVariabl
     n += 1;
   });
   const number = nextTable(ctx);
+  const columnTotals = colLabels.map((_, j) => table.reduce((sum, row) => sum + row[j], 0));
   const rows = rowLabels.map((label, i) => {
     const total = table[i].reduce((sum, value) => sum + value, 0);
-    return [label, ...table[i].map(value => `${value} (${formatPercent(pct(value, total))})`), String(total)];
+    return [label, ...table[i].map((value, j) => `${value} (row ${formatPercent(pct(value, total))}, column ${formatPercent(pct(value, columnTotals[j]))})`), String(total)];
   });
-  rows.push(["Total", ...colLabels.map((_, j) => String(table.reduce((sum, row) => sum + row[j], 0))), String(n)]);
+  rows.push(["Total", ...columnTotals.map((value, j) => `${value} (row ${formatPercent(pct(value, n))}, column ${formatPercent(pct(value, columnTotals[j]))})`), String(n)]);
   const test = rowLabels.length >= 2 && colLabels.length >= 2 ? chiSquareTemplate(table) : null;
   const notes: string[] = [];
   const extraSummaries: { label: string; text: string }[] = [];
@@ -552,8 +622,8 @@ function crosstabBlock(ctx: Context, rowVariable: GeneralVariable, columnVariabl
     title: `Table ${number}. ${rowVariable.label} by ${columnVariable.label}`,
     table: {
       title: `${rowVariable.label} by ${columnVariable.label}`,
-      description: "Cells show the count and the row percentage. Only respondents who answered both variables are included.",
-      headers: [rowVariable.label, ...colLabels.map(label => `${label} n (row %)`), "Total"],
+      description: "Cells show the count, the row percentage and the column percentage. Only respondents who answered both variables are included.",
+      headers: [rowVariable.label, ...colLabels, "Total"],
       rows,
     },
     notes,
@@ -706,7 +776,7 @@ function pairedBlock(ctx: Context, before: GeneralVariable, after: GeneralVariab
       series: [{ name: "Mean", values: [Number(mean(pre).toFixed(2)), Number(mean(post).toFixed(2))], errors: [Number.isFinite(beforeInterval.high) ? Number((beforeInterval.high - mean(pre)).toFixed(3)) : 0, Number.isFinite(afterInterval.high) ? Number((afterInterval.high - mean(post)).toFixed(3)) : 0] }],
       insight: "",
     } : undefined,
-    figure: pre.length ? `Figure ${figure}. Clustered column chart of before and after means for ${before.label} and ${after.label}; the axis starts at zero.` : undefined,
+    figure: pre.length ? `Figure ${figure}. Clustered column chart of before and after means for ${before.label} and ${after.label}.` : undefined,
     strength,
   }));
 }
@@ -775,7 +845,7 @@ function correlationBlock(ctx: Context, variables: GeneralVariable[]): GeneralBl
     extraSummaries: [{ label: "Summary (Spearman):", text: spearmanSummary }],
     chart: {
       title: "Correlation heat map (Pearson r)",
-      subtitle: "Coloured from -1 to +1",
+      subtitle: "Shaded from -1 to +1",
       type: "heatmap",
       metricLabel: "r",
       labels: variables.map(variable => variable.label),
@@ -783,7 +853,7 @@ function correlationBlock(ctx: Context, variables: GeneralVariable[]): GeneralBl
       series: variables.map((variable, i) => ({ name: variable.label, values: matrix[i] })),
       insight: "",
     },
-    figure: `Figure ${figure}. Heat map of r, coloured from -1 to +1.`,
+    figure: `Figure ${figure}. Heat map of r, shaded from -1 to +1.`,
     strength: strongest ? (strongest.p < ALPHA ? 0.8 : 0.3) : 0,
     after: [],
   }));
@@ -972,9 +1042,30 @@ export function analyzeGeneral(
     const variable = get(item.variables[0]);
     if (variable) profile.push(categoricalBlock(ctx, variable));
   }
-  for (const item of ofType("continuous")) {
-    const variable = get(item.variables[0]);
-    if (variable) profile.push(continuousBlock(ctx, variable));
+  const continuousVariables = ofType("continuous")
+    .map(item => get(item.variables[0]))
+    .filter((variable): variable is GeneralVariable => Boolean(variable));
+  const continuousKeys = new Set(continuousVariables.map(variable => variable.key));
+  const partner = new Map<string, GeneralVariable>();
+  for (const pair of findPrePostPairs(variables)) {
+    if (pair.pre.type !== "continuous" || pair.post.type !== "continuous") continue;
+    if (!continuousKeys.has(pair.pre.key) || !continuousKeys.has(pair.post.key)) continue;
+    partner.set(pair.pre.key, pair.post);
+    partner.set(pair.post.key, pair.pre);
+  }
+  const combined = new Set<string>();
+  for (const variable of continuousVariables) {
+    if (combined.has(variable.key)) continue;
+    const other = partner.get(variable.key);
+    if (other && !combined.has(other.key)) {
+      const ordered = POST_RE.test(variable.label) && !POST_RE.test(other.label) ? [other, variable] : [variable, other];
+      profile.push(continuousBlock(ctx, ordered));
+      combined.add(variable.key);
+      combined.add(other.key);
+    } else {
+      profile.push(continuousBlock(ctx, [variable]));
+      combined.add(variable.key);
+    }
   }
 
   const multi = ofType("multiselect").flatMap(item => {

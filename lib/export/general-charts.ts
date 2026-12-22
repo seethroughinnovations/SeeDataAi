@@ -1,7 +1,7 @@
 import type { ReportChart } from "@/lib/types";
 
-export const GENERAL_PALETTE = ["1F3A5F", "2A9D8F", "E9C46A", "E76F51", "9DB4D0", "A8DAD3", "CFCFCF"];
-export const AGREEMENT_PALETTE = ["E76F51", "F2A88F", "CFCFCF", "A8DAD3", "2A9D8F"];
+export const GENERAL_PALETTE = ["262626", "595959", "8C8C8C", "BFBFBF", "404040", "A6A6A6", "D9D9D9"];
+export const AGREEMENT_PALETTE = ["262626", "595959", "A6A6A6", "CFCFCF", "E6E6E6"];
 
 export function isGeneralChart(chart: ReportChart) {
   return ["hbar", "stackedbar", "groupedhbar", "histogram", "scatter", "heatmap", "generalbar", "generalgrouped"].includes(chart.type.toLowerCase());
@@ -12,7 +12,7 @@ export function generalSeriesColors(chart: ReportChart, count: number) {
   const agreement = type === "stackedbar" && /agreement/i.test(chart.title) && count === 5;
   if (agreement) return AGREEMENT_PALETTE;
   if (type === "stackedbar") {
-    const palette = ["1F3A5F", "2A9D8F", "E9C46A", "E76F51", "9DB4D0", "A8DAD3", "CFCFCF", "6B8CAE", "4C7F77", "C9A24E"];
+    const palette = ["262626", "737373", "B3B3B3", "404040", "8C8C8C", "D9D9D9", "595959", "A6A6A6", "1A1A1A", "C9C9C9"];
     return Array.from({ length: count }, (_, i) => palette[i % palette.length]);
   }
   if (count > 1 && (chart.series?.length || 0) > 1) return Array.from({ length: count }, (_, i) => GENERAL_PALETTE[i % GENERAL_PALETTE.length]);
@@ -21,7 +21,7 @@ export function generalSeriesColors(chart: ReportChart, count: number) {
 
 const esc = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const fill = (color: string) => `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill>`;
-const textStyle = (size: number, color = "5C6B7A", bold = false) =>
+const textStyle = (size: number, color = "404040", bold = false) =>
   `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${size}" b="${bold ? 1 : 0}">${fill(color)}<a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
 const strLit = (items: string[]) => `<c:strLit><c:ptCount val="${items.length}"/>${items.map((item, i) => `<c:pt idx="${i}"><c:v>${esc(item)}</c:v></c:pt>`).join("")}</c:strLit>`;
 const numLit = (items: number[], format = "General") => `<c:numLit><c:formatCode>${format}</c:formatCode><c:ptCount val="${items.length}"/>${items.map((item, i) => `<c:pt idx="${i}"><c:v>${Number.isFinite(item) ? item : 0}</c:v></c:pt>`).join("")}</c:numLit>`;
@@ -34,24 +34,61 @@ function seriesOf(chart: ReportChart) {
 function errorBars(errors?: number[]) {
   if (!errors?.some(value => value && Number.isFinite(value))) return "";
   const values = errors.map(value => Math.abs(Number.isFinite(value) ? value : 0));
-  return `<c:errBars><c:errBarType val="both"/><c:errValType val="cust"/><c:noEndCap val="0"/><c:plus>${numLit(values)}</c:plus><c:minus>${numLit(values)}</c:minus><c:spPr><a:ln w="12700">${fill("1F2933")}</a:ln></c:spPr></c:errBars>`;
+  return `<c:errBars><c:errBarType val="both"/><c:errValType val="cust"/><c:noEndCap val="0"/><c:plus>${numLit(values)}</c:plus><c:minus>${numLit(values)}</c:minus><c:spPr><a:ln w="12700">${fill("000000")}</a:ln></c:spPr></c:errBars>`;
 }
 
 function axisTitle(value: string, vertical: boolean) {
   if (!value) return "";
-  return `<c:title><c:tx><c:rich><a:bodyPr${vertical ? ' rot="-5400000" vert="horz"' : ""}/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900">${fill("5C6B7A")}<a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="900">${fill("5C6B7A")}<a:latin typeface="Calibri"/></a:rPr><a:t>${esc(value)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+  return `<c:title><c:tx><c:rich><a:bodyPr${vertical ? ' rot="-5400000" vert="horz"' : ""}/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900">${fill("404040")}<a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="900">${fill("404040")}<a:latin typeface="Calibri"/></a:rPr><a:t>${esc(value)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
 }
 
 function valueAxis(options: { id: number; cross: number; position: "l" | "b"; min: number; max?: number; title: string; percent?: boolean; grid?: boolean; format?: string; unit?: number }) {
-  return `<c:valAx><c:axId val="${options.id}"/><c:scaling><c:orientation val="minMax"/>${options.max !== undefined ? `<c:max val="${options.max}"/>` : ""}<c:min val="${options.min}"/></c:scaling><c:delete val="0"/><c:axPos val="${options.position}"/>${options.grid === false ? "" : `<c:majorGridlines><c:spPr><a:ln w="6350">${fill("E1E8F0")}</a:ln></c:spPr></c:majorGridlines>`}${axisTitle(options.title, options.position === "l")}<c:numFmt formatCode="${options.format || (options.percent ? "0&quot;%&quot;" : "General")}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${textStyle(900)}<c:crossAx val="${options.cross}"/><c:crosses val="autoZero"/><c:crossBetween val="${options.position === "b" ? "midCat" : "between"}"/>${options.unit ? `<c:majorUnit val="${options.unit}"/>` : ""}</c:valAx>`;
+  return `<c:valAx><c:axId val="${options.id}"/><c:scaling><c:orientation val="minMax"/>${options.max !== undefined ? `<c:max val="${options.max}"/>` : ""}<c:min val="${options.min}"/></c:scaling><c:delete val="0"/><c:axPos val="${options.position}"/>${options.grid === false ? "" : `<c:majorGridlines><c:spPr><a:ln w="6350">${fill("D9D9D9")}</a:ln></c:spPr></c:majorGridlines>`}${axisTitle(options.title, options.position === "l")}<c:numFmt formatCode="${options.format || (options.percent ? "0&quot;%&quot;" : "General")}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${textStyle(900)}<c:crossAx val="${options.cross}"/><c:crosses val="autoZero"/><c:crossBetween val="${options.position === "b" ? "midCat" : "between"}"/>${options.unit ? `<c:majorUnit val="${options.unit}"/>` : ""}</c:valAx>`;
 }
 
 function categoryAxis(options: { position: "l" | "b"; reverse?: boolean; title: string; rotate?: boolean }) {
-  return `<c:catAx><c:axId val="111111"/><c:scaling><c:orientation val="${options.reverse ? "maxMin" : "minMax"}"/></c:scaling><c:delete val="0"/><c:axPos val="${options.position}"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>${axisTitle(options.title, options.position === "l")}<c:spPr><a:ln w="9525">${fill("8AA0B4")}</a:ln></c:spPr>${options.rotate ? textStyle(800).replace("<a:bodyPr/>", '<a:bodyPr rot="-2700000" vert="horz"/>') : textStyle(900)}<c:crossAx val="222222"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`;
+  return `<c:catAx><c:axId val="111111"/><c:scaling><c:orientation val="${options.reverse ? "maxMin" : "minMax"}"/></c:scaling><c:delete val="0"/><c:axPos val="${options.position}"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>${axisTitle(options.title, options.position === "l")}<c:spPr><a:ln w="9525">${fill("808080")}</a:ln></c:spPr>${options.rotate ? textStyle(800).replace("<a:bodyPr/>", '<a:bodyPr rot="-2700000" vert="horz"/>') : textStyle(900)}<c:crossAx val="222222"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`;
 }
 
 function labels(format: string) {
-  return `<c:dLbls><c:numFmt formatCode="${format}" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${textStyle(800, "1F2933", true)}<c:dLblPos val="outEnd"/><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>`;
+  return `<c:dLbls><c:numFmt formatCode="${format}" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${textStyle(800, "000000", true)}<c:dLblPos val="outEnd"/><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>`;
+}
+
+function luminance(color: string) {
+  const value = parseInt(color, 16);
+  return ((value >> 16) & 255) * 0.299 + ((value >> 8) & 255) * 0.587 + (value & 255) * 0.114;
+}
+
+/** A segment narrower than this share of the bar cannot hold a centred percentage label. */
+const NARROW_SEGMENT = 3.5;
+
+/**
+ * Percentage labels centred in each stacked segment, with text that contrasts with the segment.
+ * A narrow segment at either end of the bar keeps its label inside the bar, so the label is not cut off.
+ * Zero segments have no label.
+ */
+function stackedLabels(values: number[], color: string, seriesIndex: number, allSeries: { values: number[] }[]) {
+  const textColor = luminance(color) < 140 ? "FFFFFF" : "000000";
+  const format = "0.0&quot;%&quot;";
+  const flags = `<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>`;
+  const position = (i: number, value: number) => {
+    const row = allSeries.map(item => Math.max(0, item.values[i] ?? 0));
+    const total = row.reduce((sum, item) => sum + item, 0) || 1;
+    if ((value / total) * 100 >= NARROW_SEGMENT) return "ctr";
+    const before = row.slice(0, seriesIndex).some(item => item > 0);
+    const after = row.slice(seriesIndex + 1).some(item => item > 0);
+    if (!after) return "inEnd";
+    if (!before) return "inBase";
+    return "ctr";
+  };
+  const points = values.map((value, i) => {
+    if (!(value > 0)) return `<c:dLbl><c:idx val="${i}"/><c:delete val="1"/></c:dLbl>`;
+    const pos = position(i, value);
+    const overflow = pos !== "ctr";
+    const shape = overflow ? `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:ln><a:noFill/></a:ln>` : "<a:noFill/><a:ln><a:noFill/></a:ln>";
+    return `<c:dLbl><c:idx val="${i}"/><c:numFmt formatCode="${format}" sourceLinked="0"/><c:spPr>${shape}</c:spPr>${textStyle(700, textColor, true)}<c:dLblPos val="${pos}"/>${flags}</c:dLbl>`;
+  }).join("");
+  return `<c:dLbls>${points}<c:numFmt formatCode="${format}" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${textStyle(700, textColor, true)}<c:dLblPos val="ctr"/>${flags}</c:dLbls>`;
 }
 
 function niceMax(value: number) {
@@ -81,7 +118,7 @@ export function generalChartPlot(chart: ReportChart): { body: string; legend: st
     const xTitle = chart.subtitle.split("|")[0]?.replace(/^x:\s*/i, "") || "";
     return {
       body: `<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${ser}<c:axId val="111111"/><c:axId val="222222"/></c:scatterChart>`
-        + `<c:valAx><c:axId val="111111"/><c:scaling><c:orientation val="minMax"/><c:min val="${xMin}"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:majorGridlines><c:spPr><a:ln w="6350">${fill("E1E8F0")}</a:ln></c:spPr></c:majorGridlines>${axisTitle(xTitle, false)}<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${textStyle(900)}<c:crossAx val="222222"/><c:crosses val="autoZero"/><c:crossBetween val="midCat"/></c:valAx>`
+        + `<c:valAx><c:axId val="111111"/><c:scaling><c:orientation val="minMax"/><c:min val="${xMin}"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:majorGridlines><c:spPr><a:ln w="6350">${fill("D9D9D9")}</a:ln></c:spPr></c:majorGridlines>${axisTitle(xTitle, false)}<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${textStyle(900)}<c:crossAx val="222222"/><c:crosses val="autoZero"/><c:crossBetween val="midCat"/></c:valAx>`
         + valueAxis({ id: 222222, cross: 111111, position: "l", min: yMin, title: chart.metricLabel }),
       legend: null,
     };
@@ -97,8 +134,11 @@ export function generalChartPlot(chart: ReportChart): { body: string; legend: st
       ? ""
       : "";
     const hasErrors = item.errors?.some(value => value && Number.isFinite(value));
-    const dataLabels = stacked || series.length > 1 || hasErrors ? "" : labels(percent ? "0.0&quot;%&quot;" : type === "histogram" ? "0" : "0.0");
-    return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${esc(item.name)}</c:v></c:tx><c:spPr>${fill(color)}${points}</c:spPr><c:invertIfNegative val="0"/>${dataLabels}${errorBars(item.errors)}${categoryXml}<c:val>${numLit(item.values)}</c:val></c:ser>`;
+    const dataLabels = stacked
+      ? stackedLabels(item.values, color, i, series)
+      : series.length > 1 || hasErrors ? "" : labels(percent ? "0.0&quot;%&quot;" : type === "histogram" || type === "generalbar" ? "0" : "0.0");
+    const outline = stacked ? `<a:ln w="6350">${fill("404040")}</a:ln>` : "";
+    return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${esc(item.name)}</c:v></c:tx><c:spPr>${fill(color)}${outline}${points}</c:spPr><c:invertIfNegative val="0"/>${dataLabels}${errorBars(item.errors)}${categoryXml}<c:val>${numLit(item.values)}</c:val></c:ser>`;
   }).join("");
 
   const values = series.flatMap(item => item.values.map((value, i) => value + Math.abs(item.errors?.[i] || 0)));

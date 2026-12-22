@@ -35,7 +35,7 @@ export function generalDocumentBlocks(source: GeneralReport): DocumentBlock[] {
           id: crypto.randomUUID(),
           type: "table",
           title: block.figure || chart.title,
-          text: "Correlation heat map: Pearson r, coloured from -1 to +1.",
+          text: "Correlation heat map: Pearson r, shaded from -1 to +1.",
           headers: ["", ...chart.labels],
           rows: (chart.series || []).map(row => [row.name, ...row.values.map(value => value.toFixed(2))]),
         });
@@ -47,6 +47,15 @@ export function generalDocumentBlocks(source: GeneralReport): DocumentBlock[] {
           title: block.figure || chart.title,
           text: chart.subtitle,
           chart: { type: chart.type, labels: chart.labels, values: chart.values, metricLabel: chart.metricLabel, series: chart.series, errors: chart.errors },
+        });
+      }
+      for (const extra of block.extraCharts || []) {
+        blocks.push({
+          id: crypto.randomUUID(),
+          type: "chart",
+          title: extra.figure || extra.chart.title,
+          text: extra.chart.subtitle,
+          chart: { type: extra.chart.type, labels: extra.chart.labels, values: extra.chart.values, metricLabel: extra.chart.metricLabel, series: extra.chart.series, errors: extra.chart.errors },
         });
       }
     }
