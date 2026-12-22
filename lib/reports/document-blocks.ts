@@ -1,5 +1,6 @@
 import type { Answer, DocumentBlock, Field, Report } from "@/lib/types";
 import { inferentialDocumentBlocks } from "./inferential-blocks";
+import { generalDocumentBlocks } from "./general-blocks";
 
 export function displayAnswer(field: Field, answer?: Answer) {
   if (["image", "images"].includes(field.type)) return answer ? `${Array.isArray(answer) ? answer.length : 1} image(s)` : "—";
@@ -9,6 +10,7 @@ export function displayAnswer(field: Field, answer?: Answer) {
 export function reportDocumentBlocks(report: Report): DocumentBlock[] {
   const data = report.data;
   if (data.inferential) return inferentialDocumentBlocks(data.inferential);
+  if (data.general) return generalDocumentBlocks(data.general);
   const blocks: DocumentBlock[] = [
     { id: crypto.randomUUID(), type: "text", title: data.reportTitle, text: [data.subtitle, data.executiveSummary].filter(Boolean).join("\n\n"), style: "heading" },
   ];

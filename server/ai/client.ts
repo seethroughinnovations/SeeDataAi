@@ -22,7 +22,10 @@ function providerError(error: unknown, apiKey: string): never {
   return fail(502, "Could not connect to Gemini. Check the server's network connection and try again.");
 }
 
-export async function generate(prompt: string, image?: string, schema?: object, systemInstruction?: string): Promise<unknown> {
+/** Model used for report planning and report narrative generation. */
+export const REPORT_MODEL = "gemini-3.1-flash-lite";
+
+export async function generate(prompt: string, image?: string, schema?: object, systemInstruction?: string, model?: string): Promise<unknown> {
   if (!process.env.GEMINI_API_KEY) return fail(503, "Configure GEMINI_API_KEY to use AI generation.");
   const parts: { text?: string; inlineData?: { mimeType: string; data: string } }[] = [{ text: prompt }];
   if (image) {
@@ -35,7 +38,7 @@ export async function generate(prompt: string, image?: string, schema?: object, 
   let text: string | undefined;
   try {
     const result = await client.models.generateContent({
-      model: process.env.GEMINI_MODEL || "gemini-3.8-flash",
+      model: model || process.env.GEMINI_MODEL || "gemini-3.8-flash",
       contents: [{ role: "user", parts }],
       config: { responseMimeType: "application/json", abortSignal: AbortSignal.timeout(90000), ...(systemInstruction ? { systemInstruction } : {}),
         ...(schema ? { responseJsonSchema: schema } : {}) },

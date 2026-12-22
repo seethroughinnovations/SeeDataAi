@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Send } from "lucide-react";
+import { Check, Search, Send } from "lucide-react";
 import { api } from "@/lib/api";
 import { briefIsComplete } from "@/lib/inferential/brief";
 import type { InferentialBrief, InferentialBriefTurn, InferentialFieldChoice, InferentialSuggestion } from "@/lib/types";
@@ -17,6 +17,7 @@ function FieldChecks({
   selected,
   onChange,
   multiple,
+  disabled,
 }: {
   legend: string;
   hint: string;
@@ -24,30 +25,49 @@ function FieldChecks({
   selected: string[];
   onChange: (keys: string[]) => void;
   multiple: boolean;
+  disabled?: boolean;
 }) {
+  const [query, setQuery] = useState("");
+  const visible = fields.filter(field => field.label.toLowerCase().includes(query.trim().toLowerCase()));
   return (
-    <fieldset className="inferential-field-set">
-      <legend>{legend}</legend>
-      <p className="muted">{hint}</p>
+    <fieldset className="inferential-field-set" disabled={disabled}>
+      <legend className="sr-only">{legend}</legend>
+      <div className="inferential-field-head">
+        <div>
+          <h3>{legend}</h3>
+          <p className="muted">{hint}</p>
+        </div>
+        <span className="inferential-count">{selected.length ? `${selected.length} selected` : multiple ? "None selected" : "Required"}</span>
+      </div>
+      {fields.length > 8 && (
+        <label className="inferential-search">
+          <Search size={14} aria-hidden />
+          <input type="search" placeholder="Search variables…" value={query} onChange={e => setQuery(e.target.value)} aria-label={`Search ${legend}`} />
+        </label>
+      )}
       <div className="inferential-field-grid">
-        {fields.map(field => {
+        {visible.map(field => {
           const checked = selected.includes(field.key);
           return (
-            <label className={`check inferential-field-choice${checked ? " selected" : ""}`} key={field.key}>
+            <label className={`inferential-field-choice${checked ? " selected" : ""}`} key={field.key}>
               <input
                 type={multiple ? "checkbox" : "radio"}
                 name={legend}
                 checked={checked}
                 onChange={() => onChange(multiple ? toggle(selected, field.key) : [field.key])}
               />
-              <span>{field.label}</span>
+              <span className="inferential-mark" aria-hidden>{checked && <Check size={12} strokeWidth={3} />}</span>
+              <span className="inferential-label">{field.label}</span>
             </label>
           );
         })}
+        {!visible.length && <p className="muted inferential-empty">No variables match “{query}”.</p>}
       </div>
     </fieldset>
   );
 }
+
+const STEPS = ["Objective", "Variables", "Generate"];
 
 export function InferentialSetup({
   surveyId,
@@ -175,62 +195,116 @@ export function InferentialSetup({
   }
 
   const locked = asking || busy;
+  const stepIndex = busy || turn?.step === "ready" ? 2 : turn?.step === "comparisons" ? 1 : 0;
+  const labelOf = (key: string, list?: InferentialFieldChoice[]) => list?.find(field => field.key === key)?.label || key;
+  const canSubmit = !locked && !!outcomeKeys.length && !!compareWithKeys.length;
+  const lastAssistant = [...messages].reverse().find(m => m.role === "assistant");
+  const history = messages.filter(m => m !== lastAssistant && m.role === "user");
 
   return (
-    <div className="panel inferential-setup" ref={panel}>
+    <div className="panel inferential-setup" ref={panel} aria-busy={locked}>
+      <div className={`inferential-progress${locked ? " loading" : ""}`} role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={STEPS.length} aria-valuenow={stepIndex + 1}>
+        <span style={{ width: locked ? undefined : `${((stepIndex + 1) / STEPS.length) * 100}%` }} />
+      </div>
       <div className="inferential-setup-head">
         <div>
           <span className="eyebrow"><AiIcon size={12} /> Inferential setup</span>
           <h2>A few questions before the report</h2>
-          <p className="muted">AI will ask for the objective, then which variables to compare. Suggestions come from this form.</p>
+          <p className="muted">Tell the AI what you want to learn, then pick the variables to compare.</p>
         </div>
         {onCancel && <Button onClick={onCancel} disabled={busy}>Cancel</Button>}
       </div>
-      <div className="chat-messages inferential-setup-log" role="log">
-        {messages.map((message, index) => <div key={index} className={`chat-bubble ${message.role}`}>{message.text}</div>)}
-        {asking && <p className="muted" role="status">Asking the next question…</p>}
-        {error && <p className="error" role="alert">{error} <button className="link" onClick={() => void ask({ collected })}>Retry</button></p>}
+
+      <ol className="inferential-steps" aria-label="Steps">
+        {STEPS.map((label, index) => (
+          <li key={label} className={index < stepIndex ? "done" : index === stepIndex ? "current" : ""} aria-current={index === stepIndex ? "step" : undefined}>
+            <span className="inferential-step-dot">{index < stepIndex ? <Check size={12} strokeWidth={3} /> : index + 1}</span>
+            {label}
+          </li>
+        ))}
+      </ol>
+
+      {!!history.length && (
+        <div className="inferential-history" aria-label="Your answers">
+          {history.map((message, index) => <span key={index} className="inferential-answer"><Check size={12} /> {message.text}</span>)}
+        </div>
+      )}
+
+      <div className="inferential-question" role="log" aria-live="polite">
+        <span className="inferential-question-icon"><AiIcon size={14} /></span>
+        <div className="inferential-question-body">
+          {asking && !lastAssistant ? (
+            <div className="inferential-skeleton" aria-hidden><i /><i /></div>
+          ) : (
+            <p>{lastAssistant?.text}</p>
+          )}
+          {asking && lastAssistant && <p className="muted inferential-status" role="status"><span className="inferential-spinner" /> Thinking about the next question…</p>}
+          {busy && !asking && <p className="muted inferential-status" role="status"><span className="inferential-spinner" /> Generating your report…</p>}
+        </div>
       </div>
+      {error && <p className="error" role="alert">{error} <button className="link" onClick={() => void ask({ collected })}>Retry</button></p>}
+
+      {asking && !turn && (
+        <div className="inferential-suggestions-grid" aria-hidden>
+          {[0, 1, 2].map(i => <div key={i} className="inferential-skeleton-card"><i /><i /><i /></div>)}
+        </div>
+      )}
+
       {turn && turn.step !== "ready" && <>
         {!!turn.suggestions.length && (
-          <div className="suggestions inferential-suggestions">
-            {turn.suggestions.map(suggestion => (
-              <button type="button" key={suggestion.id} disabled={locked} onClick={() => applySuggestion(suggestion)}>
-                <strong>{suggestion.label}</strong>
-                {suggestion.detail && suggestion.detail !== suggestion.label ? <span>{suggestion.detail}</span> : null}
-              </button>
-            ))}
+          <div className="inferential-suggestions-block">
+            <span className="inferential-section-label">Suggested</span>
+            <div className="inferential-suggestions-grid">
+              {turn.suggestions.map(suggestion => (
+                <button type="button" className="inferential-suggestion" key={suggestion.id} disabled={locked} onClick={() => applySuggestion(suggestion)}>
+                  <strong>{suggestion.label}</strong>
+                  {suggestion.detail && suggestion.detail !== suggestion.label ? <span>{suggestion.detail}</span> : null}
+                </button>
+              ))}
+            </div>
           </div>
         )}
         {turn.step === "comparisons" && (
           <div className="inferential-compare">
             <FieldChecks
-              legend="Outcome to compare"
-              hint="Choose the result you care about."
+              legend="Outcome"
+              hint="The result you want to explain."
               fields={turn.fields.outcomes}
               selected={outcomeKeys}
+              disabled={locked}
               onChange={keys => { setOutcomeKeys(keys.slice(-1)); setCompareWithKeys(old => old.filter(key => key !== keys[keys.length - 1])); }}
               multiple={false}
             />
             <FieldChecks
-              legend="Compare with one or more variables"
-              hint="Select every grouping or related variable you want in the comparison."
+              legend="Compare with"
+              hint="Pick one or more groupings or related variables."
               fields={compareChoices}
               selected={compareWithKeys}
+              disabled={locked}
               onChange={setCompareWithKeys}
               multiple
             />
-            <Button variant="primary" disabled={locked || !outcomeKeys.length || !compareWithKeys.length} onClick={submitComparisons}>
-              Use these variables
-            </Button>
+            <div className="inferential-footer">
+              <p className="inferential-summary">
+                {canSubmit || (outcomeKeys.length && compareWithKeys.length) ? (
+                  <>Compare <strong>{outcomeKeys.map(k => labelOf(k, turn.fields.outcomes)).join(", ")}</strong> with <strong>{compareWithKeys.map(k => labelOf(k, turn.fields.compareWith)).join(", ")}</strong></>
+                ) : (
+                  <span className="muted">Select an outcome and at least one variable to continue.</span>
+                )}
+              </p>
+              <Button variant="primary" disabled={!canSubmit} onClick={submitComparisons}>
+                {locked ? "Working…" : "Use these variables"}
+              </Button>
+            </div>
           </div>
         )}
         <div className="chat-compose inferential-compose">
+          <span className="inferential-section-label">{turn.step === "objective" ? "Or describe it in your own words" : "Or type the variables"}</span>
           <div className="compose-box">
             <textarea
               rows={2}
               aria-label={turn.step === "objective" ? "Analysis objective" : "Variables to compare"}
-              placeholder={turn.step === "objective" ? "Write the objective…" : "Or type the variables to compare…"}
+              placeholder={turn.step === "objective" ? "e.g. Does study time affect score improvement?" : "e.g. Score_Change by Study_Hours_Day"}
               value={answer}
               disabled={locked}
               onChange={e => setAnswer(e.target.value)}

@@ -7,31 +7,38 @@ import {
   HeadingLevel,
   ImageRun,
   Packer,
+  PageNumber,
   Paragraph,
   ShadingType,
   Table,
   TableCell,
   TableLayoutType,
+  TableOfContents,
+  TabStopType,
   TableRow,
   TextRun,
   VerticalAlign,
   WidthType,
 } from "docx";
+import { chartToken, embedNativeCharts } from "@/lib/export/docx-charts";
 import { CHART_DISPLAY, renderReportChartPng } from "@/lib/export/chart-image";
 import type { InferentialReport, ReportChart, ReportTable } from "@/lib/types";
 
 const NAVY = "1B4F72";
-const INK = "1B2838";
+const INK = "1F2933";
 const MUTED = "5C6B7A";
 const LINE = "D5DEE8";
-const HEADER_FILL = "1B4F72";
-const ALT_FILL = "F4F7FB";
-const PAGE_WIDTH = 10466;
+const HEADER_FILL = NAVY;
+const ALT_FILL = "EEF3F8";
+const TINT = "E4ECF4";
+const PAGE_WIDTH = 9638;
+const FONT = "Calibri";
 
-type DocChild = Paragraph | Table;
+type DocChild = Paragraph | Table | TableOfContents;
 
 const thin = { style: BorderStyle.SINGLE, size: 4, color: LINE };
-const tableBorders = { top: thin, bottom: thin, left: thin, right: thin, insideHorizontal: thin, insideVertical: thin };
+const none = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
+const tableBorders = { top: { style: BorderStyle.SINGLE, size: 8, color: NAVY }, bottom: { style: BorderStyle.SINGLE, size: 8, color: NAVY }, left: none, right: none, insideHorizontal: thin, insideVertical: none };
 
 function run(text: string, options: { bold?: boolean; italics?: boolean; size?: number; color?: string; font?: string } = {}) {
   return new TextRun({
@@ -40,31 +47,26 @@ function run(text: string, options: { bold?: boolean; italics?: boolean; size?: 
     italics: options.italics,
     size: options.size ?? 22,
     color: options.color ?? INK,
-    font: options.font ?? "Calibri",
+    font: options.font ?? FONT,
   });
 }
 
 function para(text: string, options: { bold?: boolean; italics?: boolean; size?: number; color?: string; after?: number; before?: number; align?: (typeof AlignmentType)[keyof typeof AlignmentType] } = {}) {
   return new Paragraph({
-    spacing: { before: options.before ?? 0, after: options.after ?? 140, line: 276 },
+    spacing: { before: options.before ?? 0, after: options.after ?? 140, line: 288 },
     alignment: options.align,
     children: [run(text, options)],
   });
 }
 
 function heading(text: string, level: (typeof HeadingLevel)[keyof typeof HeadingLevel] = HeadingLevel.HEADING_1) {
-  return new Paragraph({
-    heading: level,
-    spacing: { before: level === HeadingLevel.HEADING_1 ? 220 : 160, after: 80 },
-    border: level === HeadingLevel.HEADING_1 ? { bottom: { style: BorderStyle.SINGLE, size: 8, color: NAVY, space: 4 } } : undefined,
-    children: [run(text, { bold: true, size: level === HeadingLevel.HEADING_1 ? 32 : 26, color: NAVY })],
-  });
+  return new Paragraph({ heading: level, children: [new TextRun({ text })] });
 }
 
 function labeled(label: string, text: string) {
   return new Paragraph({
-    spacing: { after: 140, line: 276 },
-    children: [run(`${label} `, { bold: true, size: 22 }), run(text, { size: 22 })],
+    spacing: { after: 140, line: 288 },
+    children: [run(`${label} `, { bold: true, size: 22, color: NAVY }), run(text, { size: 22 })],
   });
 }
 
@@ -87,8 +89,10 @@ function cell(text: string, width: number, options: { header?: boolean; alt?: bo
 
 function wordTable(headers: string[], rows: string[][]) {
   const columns = Math.max(headers.length, 1);
-  const width = Math.floor(PAGE_WIDTH / columns);
-  const widths = Array.from({ length: columns }, () => width);
+  const narrow = headers[0] === "#" && columns > 2;
+  const first = narrow ? 500 : 0;
+  const rest = Math.floor((PAGE_WIDTH - first) / (narrow ? columns - 1 : columns));
+  const widths = Array.from({ length: columns }, (_, i) => (narrow && i === 0 ? first : rest));
   const size = columns > 7 ? 14 : columns > 5 ? 16 : 18;
   return new Table({
     width: { size: PAGE_WIDTH, type: WidthType.DXA },
@@ -122,42 +126,85 @@ function reportTable(table: ReportTable, underHeading = ""): DocChild[] {
   return blocks;
 }
 
-function detailsTable(report: InferentialReport) {
-  const details = report.details;
-  return wordTable(
-    ["Item", "Details"],
-    [
-      ["Title", details.title],
-      ["Programme / project", details.programme],
-      ["Organisation", details.organisation],
-      ["Study design", details.studyDesign],
-      ["Data collection period", `${details.periodStart} to ${details.periodEnd}`],
-      ["Prepared by / date", `${details.preparedBy}, ${details.preparedDate}`],
-      ["Statistical software", details.software],
+function coverRow(label: string, value: string) {
+  return new TableRow({
+    cantSplit: true,
+    children: [
+      new TableCell({
+        width: { size: 2800, type: WidthType.DXA },
+        borders: { top: none, left: none, right: none, bottom: thin },
+        margins: { top: 90, bottom: 90, left: 0, right: 80 },
+        children: [new Paragraph({ spacing: { after: 0 }, children: [run(label.toUpperCase(), { bold: true, size: 16, color: NAVY })] })],
+      }),
+      new TableCell({
+        width: { size: PAGE_WIDTH - 2800, type: WidthType.DXA },
+        borders: { top: none, left: none, right: none, bottom: thin },
+        margins: { top: 90, bottom: 90, left: 80, right: 0 },
+        children: [new Paragraph({ spacing: { after: 0 }, children: [run(value, { size: 21 })] })],
+      }),
     ],
-  );
+  });
+}
+
+function coverPage(report: InferentialReport): DocChild[] {
+  const d = report.details;
+  return [
+    new Paragraph({ spacing: { before: 1800, after: 160 }, children: [run("INFERENTIAL STATISTICAL ANALYSIS REPORT", { bold: true, size: 22, color: NAVY })] }),
+    new Paragraph({
+      spacing: { before: 0, after: 360 },
+      border: { bottom: { style: BorderStyle.SINGLE, size: 36, color: NAVY, space: 1 } },
+      children: [],
+    }),
+    new Paragraph({
+      heading: HeadingLevel.TITLE,
+      spacing: { before: 0, after: 240, line: 276 },
+      children: [run(d.title, { bold: true, size: 56, color: INK })],
+    }),
+    para(`${d.programme}  ·  ${d.studyDesign}`, { size: 26, color: MUTED, after: 1400 }),
+    new Table({
+      width: { size: PAGE_WIDTH, type: WidthType.DXA },
+      columnWidths: [2800, PAGE_WIDTH - 2800],
+      layout: TableLayoutType.FIXED,
+      borders: { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none },
+      rows: [
+        coverRow("Organisation", d.organisation),
+        coverRow("Data collection period", `${d.periodStart} to ${d.periodEnd}`),
+        coverRow("Prepared by", d.preparedBy),
+        coverRow("Date", d.preparedDate),
+        coverRow("Statistical software", d.software),
+      ],
+    }),
+  ];
 }
 
 export function inferentialCharts(report: InferentialReport): ReportChart[] {
   return [...report.results.sampleProfile.charts, ...report.results.sections.flatMap(section => section.charts)];
 }
 
-async function chartBlock(chart: ReportChart, figure: number, images: Map<ReportChart, Uint8Array>): Promise<DocChild[]> {
-  const data = images.get(chart);
-  if (!data) return [];
-  return [
-    new Paragraph({
+function chartBlock(chart: ReportChart, figure: number, images: Map<ReportChart, Uint8Array> | null): DocChild[] {
+  const figureCaption = new Paragraph({
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 20, after: 220, line: 264 },
+    children: [
+      run(`Figure ${figure}. `, { bold: true, size: 18, color: NAVY }),
+      run(`${chart.title}${chart.insight ? ` — ${chart.insight}` : ""}`, { italics: true, size: 18, color: MUTED }),
+    ],
+  });
+  const data = images?.get(chart);
+  const visual = data
+    ? new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { before: 80, after: 60 },
+      keepNext: true,
+      spacing: { before: 120, after: 40 },
       children: [new ImageRun({
         type: "png",
         data,
         transformation: CHART_DISPLAY,
         altText: { name: chart.title, description: chart.subtitle || chart.title, title: chart.title },
       })],
-    }),
-    caption(`Figure ${figure}. ${chart.title}${chart.insight ? ` — ${chart.insight}` : ""}`),
-  ];
+    })
+    : new Paragraph({ keepNext: true, children: [new TextRun({ text: chartToken(figure) })] });
+  return [visual, figureCaption];
 }
 
 export function inferentialDocxName(report: InferentialReport) {
@@ -165,23 +212,19 @@ export function inferentialDocxName(report: InferentialReport) {
   return `${slug}.docx`;
 }
 
-export async function buildInferentialDocx(report: InferentialReport) {
+/**
+ * `native` charts are real, editable Word charts (used for the download).
+ * The in-browser preview cannot draw them, so it uses image charts instead.
+ */
+export async function buildInferentialDocx(report: InferentialReport, options: { native?: boolean } = {}) {
+  const native = options.native ?? true;
   const charts = inferentialCharts(report);
-  const images = new Map<ReportChart, Uint8Array>();
-  for (const chart of charts) images.set(chart, await renderReportChartPng(chart));
+  const images = native ? null : new Map<ReportChart, Uint8Array>();
+  if (images) for (const chart of charts) images.set(chart, await renderReportChartPng(chart));
 
   let figure = 0;
   const children: DocChild[] = [
-    para("INFERENTIAL STATISTICAL ANALYSIS REPORT", { bold: true, size: 18, color: NAVY, after: 80 }),
-    new Paragraph({
-      heading: HeadingLevel.TITLE,
-      spacing: { after: 80 },
-      children: [run(report.details.title, { bold: true, size: 40, color: NAVY })],
-    }),
-    para(`${report.details.programme}  ·  ${report.details.studyDesign}`, { size: 22, color: MUTED, after: 200 }),
-    detailsTable(report),
-    new Paragraph({ spacing: { after: 80 }, children: [] }),
-
+    ...(native ? [new Paragraph({ spacing: { after: 160 }, children: [run("Contents", { bold: true, size: 32, color: NAVY })] }), new TableOfContents("Contents", { hyperlink: true, headingStyleRange: "1-2" }), new Paragraph({ pageBreakBefore: true, children: [] })] : []),
     heading("Executive summary"),
     labeled("Question.", report.executive.question),
     labeled("Design and sample.", report.executive.designAndSample),
@@ -214,7 +257,7 @@ export async function buildInferentialDocx(report: InferentialReport) {
 
   for (const chart of report.results.sampleProfile.charts) {
     figure += 1;
-    children.push(...await chartBlock(chart, figure, images));
+    children.push(...chartBlock(chart, figure, images));
   }
 
   for (const section of report.results.sections) {
@@ -223,7 +266,7 @@ export async function buildInferentialDocx(report: InferentialReport) {
     for (const note of section.notes || []) children.push(para(note, { italics: true, size: 20, color: MUTED }));
     for (const chart of section.charts) {
       figure += 1;
-      children.push(...await chartBlock(chart, figure, images));
+      children.push(...chartBlock(chart, figure, images));
     }
     children.push(labeled("Reading the table.", section.reading));
   }
@@ -256,46 +299,67 @@ export async function buildInferentialDocx(report: InferentialReport) {
     ...report.annexes.map(item => para(item)),
   );
 
+  const h = (size: number, before: number, after: number, border = false) => ({
+    run: { font: FONT, bold: true, color: NAVY, size },
+    paragraph: {
+      keepNext: true,
+      keepLines: true,
+      spacing: { before, after },
+      ...(border ? { border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: NAVY, space: 4 } } } : {}),
+    },
+  });
+  const margin = { top: 1304, right: 1134, bottom: 1247, left: 1134, header: 600, footer: 560 };
+  const page = { size: { width: 11906, height: 16838 }, margin };
+
   const document = new Document({
     creator: "See Through",
     title: report.details.title,
     description: "Inferential statistical analysis report",
+    features: native ? { updateFields: true } : undefined,
     styles: {
-      default: { document: { run: { font: "Calibri", size: 22 } } },
+      default: { document: { run: { font: FONT, size: 22, color: INK } } },
+      paragraphStyles: [
+        { id: "Title", name: "Title", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(56, 0, 200) },
+        { id: "Heading1", name: "Heading 1", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(32, 360, 160, true) },
+        { id: "Heading2", name: "Heading 2", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(26, 280, 100) },
+        { id: "Heading3", name: "Heading 3", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(23, 200, 80) },
+      ],
     },
-    sections: [{
-      properties: {
-        page: {
-          size: { width: 11906, height: 16838 },
-          margin: { top: 1000, right: 720, bottom: 1000, left: 720, header: 500, footer: 500 },
+    sections: [
+      { properties: { page }, children: coverPage(report) },
+      {
+        properties: { page: { ...page, pageNumbers: { start: 1 } } },
+        headers: {
+          default: new Header({
+            children: [new Paragraph({
+              border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: NAVY, space: 6 } },
+              tabStops: [{ type: TabStopType.RIGHT, position: PAGE_WIDTH }],
+              children: [
+                run("INFERENTIAL STATISTICAL ANALYSIS REPORT", { bold: true, size: 16, color: NAVY }),
+                new TextRun({ text: `\t${report.details.title}`, size: 16, color: MUTED, font: FONT }),
+              ],
+            })],
+          }),
         },
+        footers: {
+          default: new Footer({
+            children: [new Paragraph({
+              border: { top: { style: BorderStyle.SINGLE, size: 4, color: LINE, space: 8 } },
+              tabStops: [{ type: TabStopType.RIGHT, position: PAGE_WIDTH }],
+              children: [
+                run(report.details.organisation || "See Through", { size: 16, color: MUTED }),
+                new TextRun({ children: ["\tPage ", PageNumber.CURRENT, " of ", PageNumber.TOTAL_PAGES_IN_SECTION], size: 16, color: MUTED, font: FONT }),
+              ],
+            })],
+          }),
+        },
+        children,
       },
-      headers: {
-        default: new Header({
-          children: [new Paragraph({
-            border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: NAVY, space: 6 } },
-            spacing: { after: 80 },
-            children: [
-              run("See Through", { bold: true, size: 18, color: NAVY }),
-              run("   ·   Inferential analysis report", { size: 18, color: MUTED }),
-            ],
-          })],
-        }),
-      },
-      footers: {
-        default: new Footer({
-          children: [new Paragraph({
-            border: { top: { style: BorderStyle.SINGLE, size: 6, color: LINE, space: 8 } },
-            alignment: AlignmentType.RIGHT,
-            children: [run("See Through  ·  Inferential analysis report", { size: 16, color: MUTED })],
-          })],
-        }),
-      },
-      children,
-    }],
+    ],
   });
 
-  return Packer.toBlob(document);
+  const blob = await Packer.toBlob(document);
+  return native ? embedNativeCharts(blob, charts) : blob;
 }
 
 export function downloadDocx(blob: Blob, filename: string) {

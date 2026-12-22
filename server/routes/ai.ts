@@ -5,6 +5,21 @@ import * as repo from "@/server/repositories";
 import { formInput, validateAnswers } from "@/server/validation";
 import { generateForm, generateReport, generateSamples, nextInferentialBriefTurn, refineForm } from "@/server/ai";
 import { briefIsComplete, inferentialFieldChoices, matchInferentialKeys } from "@/lib/inferential/brief";
+import { generateGeneralReport } from "@/server/ai/general-report";
+import { buildVariables, collectRows, comparable } from "@/server/analytics/general/dataset";
+import type { GeneralFieldChoice } from "@/lib/types";
+
+function generalFieldChoices(forms: { id: string; title: string; fields: Form["fields"]; samples: { submittedAt: string; answers: Record<string, Answer> }[] }[], imported: Set<string>): GeneralFieldChoice[] {
+  const dataset = { surveyName: "", surveyDescription: "", forms };
+  const variables = buildVariables(dataset, collectRows(dataset), imported);
+  return variables.filter(comparable).map(variable => ({
+    key: variable.key,
+    label: variable.label,
+    type: variable.fieldType,
+    variableType: variable.type,
+    kind: variable.type === "continuous" || variable.type === "rating" ? "numeric" : "category",
+  }));
+}
 import type { Answer, Form, InferentialBrief } from "@/lib/types";
 import { analysisUnits } from "./analytics";
 
@@ -30,6 +45,29 @@ export async function handleAi(request: Request, id?: string, action?: string) {
     });
     repo.transaction(() => answers.forEach(a => repo.insertResponse(form, a)));
     return json({ count: answers.length });
+  }
+  if (id === "general-fields") {
+    const input = z.object({
+      surveyId: z.string(),
+      formId: z.string().nullable(),
+      sourceId: z.string().nullable().optional(),
+    }).parse(await readBody(request));
+    const workspace = repo.workspace();
+    if (!workspace.surveys.some(s => s.id === input.surveyId)) fail(404, "Survey not found.");
+    const { units } = analysisUnits(workspace, input.surveyId, input.formId, input.sourceId);
+    if (!units.length) fail(404, "No matching forms or data sources.");
+    const sourceIds = new Set(workspace.dataSources.map(source => source.id));
+    const forms = units.map(({ form }) => {
+      const imported = sourceIds.has(form.id);
+      const samples: { submittedAt: string; answers: Record<string, Answer> }[] = [];
+      for (let offset = 0; ; offset += 500) {
+        const page = imported ? repo.dataRows(form.id, 500, offset) : repo.responses(form.id, 500, offset);
+        for (const row of page.rows) samples.push({ submittedAt: row.submittedAt, answers: row.answers });
+        if (!page.rows.length || offset + page.rows.length >= page.total) break;
+      }
+      return { id: form.id, title: form.title, fields: form.fields, samples, imported };
+    });
+    return json({ fields: generalFieldChoices(forms, new Set(forms.filter(form => form.imported).map(form => form.id))) });
   }
   if (id === "inferential-brief") {
     const input = z.object({
@@ -75,8 +113,12 @@ export async function handleAi(request: Request, id?: string, action?: string) {
       surveyId: z.string(),
       formId: z.string().nullable(),
       sourceId: z.string().nullable().optional(),
-      reportType: z.enum(["descriptive", "inferential", "qualitative", "quantitative"]).default("descriptive"),
+      reportType: z.enum(["descriptive", "general", "inferential", "qualitative", "quantitative"]).default("descriptive"),
       inferentialBrief: inferentialBrief.optional(),
+      generalBrief: z.object({
+        outcomeKeys: z.array(z.string().max(300)),
+        compareWithKeys: z.array(z.string().max(300)),
+      }).optional(),
     }).parse(await readBody(request));
     const workspace = repo.workspace();
     if (!workspace.surveys.some(s => s.id === input.surveyId)) fail(404, "Survey not found.");
@@ -96,6 +138,44 @@ export async function handleAi(request: Request, id?: string, action?: string) {
       const compareWithKeys = matchInferentialKeys(catalog.all, input.inferentialBrief.compareWithKeys).filter(key => !outcomeKeys.includes(key));
       if (!outcomeKeys.length || !compareWithKeys.length) fail(400, "Choose at least one outcome and one variable to compare it with.");
       brief = { objective: input.inferentialBrief.objective.trim(), outcomeKeys, compareWithKeys };
+    }
+    if (input.reportType === "general") {
+      const sourceIds = new Set(workspace.dataSources.map(source => source.id));
+      const units = formPages.map(({ form }) => {
+        const imported = sourceIds.has(form.id);
+        const samples: { id: string; submittedAt: string; answers: Record<string, Answer> }[] = [];
+        const batch = 500;
+        for (let offset = 0; ; offset += batch) {
+          const page = imported ? repo.dataRows(form.id, batch, offset) : repo.responses(form.id, batch, offset);
+          for (const row of page.rows) samples.push({ id: row.id, submittedAt: row.submittedAt, answers: redact(form, row.answers) });
+          if (!page.rows.length || offset + page.rows.length >= page.total) break;
+        }
+        return { id: form.id, title: form.title, fields: form.fields, samples, imported };
+      });
+      const choices = generalFieldChoices(units, new Set(units.filter(unit => unit.imported).map(unit => unit.id)));
+      const comparableCount = choices.length;
+      const outcomeKeys = matchInferentialKeys(choices, input.generalBrief?.outcomeKeys).slice(0, 1);
+      const compareWithKeys = matchInferentialKeys(choices, input.generalBrief?.compareWithKeys).filter(key => !outcomeKeys.includes(key));
+      if (comparableCount >= 2 && (!outcomeKeys.length || !compareWithKeys.length)) fail(400, "Choose an outcome and at least one variable to compare it with.");
+      const generalBrief = { outcomeKeys, compareWithKeys };
+      const data = await generateGeneralReport({
+        surveyName: survey.name,
+        surveyDescription: survey.description,
+        forms: units.map(({ id, title, fields, samples }) => ({ id, title, fields, samples })),
+        brief: generalBrief,
+        importedForms: units.filter(unit => unit.imported).map(unit => unit.id),
+      } as Parameters<typeof generateGeneralReport>[0]);
+      const prefix = input.sourceId ? `source_${input.sourceId}` : input.formId ? `form_${input.formId}` : `survey_${input.surveyId}`;
+      const total = units.reduce((sum, unit) => sum + unit.samples.length, 0);
+      const report = {
+        id: `${prefix}_general`,
+        ...input,
+        generatedAt: new Date().toISOString(),
+        responseCount: total || count,
+        data,
+      };
+      repo.saveReport(report);
+      return json(report);
     }
     const dataset = input.reportType === "inferential"
       ? {

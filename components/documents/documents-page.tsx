@@ -85,7 +85,7 @@ export function DocumentsPage() {
       )}
 
       {error && <p className="error" role="alert">{error}</p>}
-      {loading && <p role="status">Loading documents…</p>}
+      {loading && <div role="status"><div className="loading-bar" aria-hidden><span /></div><p>Loading documents…</p></div>}
 
       {!loading && !documents.length && (
         <div className="panel empty">

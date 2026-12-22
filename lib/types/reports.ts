@@ -1,8 +1,10 @@
 import type { InferentialBrief, InferentialReport } from "./inferential";
+import type { GeneralBrief, GeneralReport } from "./general";
 import type { ReportChart, ReportTable } from "./charts";
 
 export const reportTypes = {
   descriptive: "Descriptive Statistical Analysis",
+  general: "General Survey Report",
   inferential: "Inferential Statistical Analysis",
   qualitative: "Qualitative Report",
   quantitative: "Quantitative Report",
@@ -21,5 +23,7 @@ export interface ReportData {
   recommendations: { title: string; priority: string; owner: string; action: string; expectedImpact: string }[];
   inferential?: InferentialReport;
   inferentialBrief?: InferentialBrief;
+  general?: GeneralReport;
+  generalBrief?: GeneralBrief;
 }
 export interface Report { id: string; surveyId: string; formId: string | null; generatedAt: string; responseCount: number; data: ReportData }

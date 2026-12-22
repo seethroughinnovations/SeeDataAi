@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState, type TextareaHTMLAttributes } from "react";
 import { ArrowLeft, ArrowUp, ArrowDown, FileText, GripVertical, Plus, Trash2 } from "lucide-react";
-import type { DocumentBlock, WorkspaceDocument } from "@/lib/types";
+import type { DocumentBlock, ReportChart, WorkspaceDocument } from "@/lib/types";
+import { isGeneralChart } from "@/lib/export/general-charts";
 import { api } from "@/lib/api";
 import { Button, Tip, toast } from "@/components/ui";
 import { ReportChartView } from "@/components/charts/report-chart";
@@ -12,9 +13,24 @@ function InlineText({ value, ...props }: TextareaHTMLAttributes<HTMLTextAreaElem
   useEffect(() => { const el = ref.current; if (el) { el.style.height = "0px"; el.style.height = `${el.scrollHeight}px`; } }, [value]);
   return <textarea {...props} ref={ref} value={value} rows={1} />;
 }
+function GeneralChartImage({ chart, title }: { chart: ReportChart; title: string }) {
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    let active = true;
+    import("@/lib/export/chart-image").then(({ renderReportChartCanvas }) => {
+      if (active) setSrc(renderReportChartCanvas({ ...chart, title: chart.title || title }).toDataURL("image/png"));
+    }).catch(() => { if (active) setSrc(""); });
+    return () => { active = false; };
+  }, [chart, title]);
+  return src
+    ? <img src={src} alt={title || chart.title} className="document-chart-image" style={{ width: "100%", height: "auto", display: "block" }} />
+    : <div className="chart document-chart" />;
+}
+
 function Chart({ block }: { block: DocumentBlock }) {
   const chart = block.chart;
   if (!chart) return null;
+  if (isGeneralChart(chart as ReportChart)) return <GeneralChartImage chart={{ ...chart, title: block.title } as ReportChart} title={block.title} />;
   return <ReportChartView chart={chart} className="chart document-chart" />;
 }
 export function DocumentEditor({ id }: { id: string }) {
@@ -52,7 +68,7 @@ export function DocumentEditor({ id }: { id: string }) {
             {(block.title || !block.style) && <InlineText className="canvas-heading" aria-label="Section title" value={block.title} placeholder="Section title" onChange={e => changeBlock(index, { title: e.target.value })} />}
             {block.type === "chart" && <Chart block={block} />}
             {block.type === "table" && <div className="table-wrap canvas-table"><table><thead><tr>{block.headers?.map((header, j) => <th key={j}><input aria-label={`Column ${j + 1} heading`} value={header} onChange={e => changeBlock(index, { headers: block.headers!.map((h, k) => k === j ? e.target.value : h) })} /></th>)}</tr></thead><tbody>{block.rows?.map((row, j) => <tr key={j}>{row.map((cell, k) => <td key={k}><input aria-label={`Row ${j + 1}, column ${k + 1}`} value={cell} onChange={e => changeBlock(index, { rows: block.rows!.map((r, ri) => ri === j ? r.map((v, ci) => ci === k ? e.target.value : v) : r) })} /></td>)}</tr>)}</tbody></table></div>}
-            <div className={`canvas-copy canvas-copy-${block.style || "paragraph"}`}>{block.style === "bullet" && <span aria-hidden="true">•</span>}<InlineText aria-label={block.style === "heading" ? "Heading" : "Text"} value={block.text} placeholder={block.style === "heading" ? "Heading" : block.style === "bullet" ? "List item" : "Write something…"} onChange={e => changeBlock(index, { text: e.target.value })} /></div>
+            <div className={`canvas-copy canvas-copy-${block.style || "paragraph"}`}>{block.style === "bullet" && <span aria-hidden="true">•</span>}<InlineText aria-label={block.style === "heading" ? "Heading" : "Text"} value={block.text} placeholder={block.style === "heading" ? (block.title ? "" : "Heading") : block.style === "bullet" ? "List item" : "Write something…"} onChange={e => changeBlock(index, { text: e.target.value })} /></div>
           </>}
         </section>)}
         <div className="doc-insert"><Plus size={16} /><span>Add a block</span><button type="button" onClick={() => insert("paragraph", doc.blocks.length)}>Text</button><button type="button" onClick={() => insert("heading", doc.blocks.length)}>Heading</button><button type="button" onClick={() => insert("bullet", doc.blocks.length)}>Bullet</button></div>

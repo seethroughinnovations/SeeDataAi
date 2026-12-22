@@ -54,7 +54,7 @@ export function DataSourceTable({ source, refresh }: { source: DataSource; refre
           <tbody>{rows.map(r => <tr key={r.id}><td>{new Date(r.submittedAt).toLocaleDateString()}</td>
             {visible.map(f => <td key={f.id}><span className="response-value" title={displayAnswer(f, r.answers[f.id])}>{displayAnswer(f, r.answers[f.id])}</span></td>)}
             <td><button className="link" onClick={() => setDetail(r)}>View</button></td></tr>)}</tbody></table>
-        {loading ? <p className="response-panel-msg" role="status">Loading rows…</p> : !error && !rows.length ? <p className="response-panel-msg">{search ? "No matching rows." : "Import a CSV to add rows to this table."}</p> : null}
+        {loading ? <p className="response-panel-msg" role="status"><span className="loading-bar" aria-hidden><span /></span>Loading rows…</p> : !error && !rows.length ? <p className="response-panel-msg">{search ? "No matching rows." : "Import a CSV to add rows to this table."}</p> : null}
       </div>
       <div className="response-pagination"><span className="muted" aria-live="polite">{total ? `Showing ${page * pageSize + 1}–${Math.min((page + 1) * pageSize, total)} of ${total} rows` : "No rows"}</span><div className="actions">
         <label className="page-size">Rows per page <SelectBox label="Rows per page" value={String(pageSize)} onChange={value => { setPageSize(Number(value)); setPage(0); }} options={[{ value: "10", label: "10" }, { value: "25", label: "25" }, { value: "50", label: "50" }]} /></label>

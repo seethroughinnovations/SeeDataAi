@@ -109,7 +109,7 @@ export function LinkTrackingDashboardView({
           </div>
         </div>
 
-        {loading && !data ? <p className="muted">Loading dashboard…</p> : null}
+        {loading && !data ? <div role="status"><div className="loading-bar" aria-hidden><span /></div><p className="muted">Loading dashboard…</p></div> : null}
         {error ? <p className="error" role="alert">{error}</p> : null}
 
         <div className="kpi-grid link-kpi-grid">

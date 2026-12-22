@@ -26,6 +26,7 @@ export function hasAnyReport(reports: Record<string, Report>, prefix: string) {
 
 export const reportTypeShort: Record<ReportType, string> = {
   descriptive: "Descriptive",
+  general: "General",
   inferential: "Inferential",
   qualitative: "Qualitative",
   quantitative: "Quantitative",

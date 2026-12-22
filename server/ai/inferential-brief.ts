@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Form, InferentialBrief, InferentialBriefTurn, InferentialSuggestion } from "@/lib/types";
 import { inferentialFieldChoices, matchInferentialKeys, suggestInferentialComparisons, suggestInferentialObjectives } from "@/lib/inferential/brief";
 import { fail } from "@/server/errors";
-import { generate } from "./client";
+import { generate, REPORT_MODEL } from "./client";
 import { briefTurnSchema } from "./schemas";
 
 function applyBriefInput(
@@ -85,7 +85,7 @@ export async function nextInferentialBriefTurn(input: {
     ? `Ask the user for the objective of this inferential analysis. Survey: ${input.surveyName}. Description: ${input.surveyDescription}. Fields: ${JSON.stringify(fields.all)}. Offer 3 or 4 concrete objective suggestions grounded in these fields. Each suggestion needs label, detail and objective.`
     : `The user objective is: ${collected.objective}. Ask which outcome they want to compare, and which one or more variables to compare it with. Fields: ${JSON.stringify(fields.all)}. Offer comparison suggestions with label, detail, outcomeLabels and compareWithLabels using exact field labels. Allow one outcome versus one or more comparison variables.`;
   try {
-    const parsed = briefTurnSchema.safeParse(await generate(prompt, undefined, z.toJSONSchema(briefTurnSchema), systemInstruction));
+    const parsed = briefTurnSchema.safeParse(await generate(prompt, undefined, z.toJSONSchema(briefTurnSchema), systemInstruction, REPORT_MODEL));
     if (!parsed.success) return fallback;
     const suggestions = parsed.data.suggestions.map((item, index) => ({
       id: `ai-${fallback.step}-${index}`,

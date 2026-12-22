@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChartColumn, Copy, FileDown, FileSpreadsheet, FolderPlus, Lock, Menu, Plus, Search, Share2, SquarePen, Table2, Trash2, Upload } from "lucide-react";
 import { api } from "@/lib/api";
-import type { DataSource, Form, InferentialBrief, ReportType, Survey, Workspace } from "@/lib/types";
+import type { DataSource, Form, GeneralBrief, InferentialBrief, ReportType, Survey, Workspace } from "@/lib/types";
 import { reportScopePrefix } from "@/lib/reports/keys";
 import { publicFormPath, publicFormUrl, parseWorkspacePath, workspacePath, type WorkspaceHub as Hub, type WorkspaceTab as Tab } from "@/lib/routing/routes";
 import { AiBadge, AiIcon, Button, IconBtn, toast } from "@/components/ui";
@@ -247,10 +247,10 @@ export function WorkspaceApp() {
     try { await navigator.share({ title: f.title, url }); }
     catch (error) { if (error instanceof Error && error.name === "AbortError") return; throw error; }
   }
-  function generateReport(reportType: ReportType, inferentialBrief?: InferentialBrief) {
+  function generateReport(reportType: ReportType, inferentialBrief?: InferentialBrief, generalBrief?: GeneralBrief) {
     if (!formId && !sourceId) return;
     void run(async () => {
-      await api("ai/report", "POST", { surveyId, formId: formId || null, sourceId: sourceId || null, reportType, inferentialBrief });
+      await api("ai/report", "POST", { surveyId, formId: formId || null, sourceId: sourceId || null, reportType, inferentialBrief, generalBrief });
       await refresh();
       toast("Report generated and saved. Switch types to preview others.");
     });
@@ -341,7 +341,7 @@ export function WorkspaceApp() {
         onCreateForm={() => { setFormId(""); setSourceId(""); setTab("generate"); }}
       />
       {hub === "documents" ? <DocumentsPage /> : <main className="content"><div className="content-inner">
-        {!data ? <p>Loading workspace…</p>
+        {!data ? <div role="status"><div className="loading-bar" aria-hidden><span /></div><p>Loading workspace…</p></div>
           : hub === "surveys" ? <SurveysHub
             data={data}
             searchBox={searchBox}

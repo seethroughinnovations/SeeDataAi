@@ -1,6 +1,7 @@
 import type { ReportChart } from "@/lib/types";
+import { GENERAL_PALETTE, generalSeriesColors } from "@/lib/export/general-charts";
 
-const PALETTE = ["#1B4F72", "#2E86AB", "#E07A3D", "#3D8B6E", "#7B5EA7", "#C44B6A", "#D4A017"];
+const PALETTE = ["#1B4F72", "#4F81A8", "#8FB3D0", "#BCD3E4", "#2F6690", "#6C9BBE", "#A9C6DC"];
 const INK = "#1B2838";
 const MUTED = "#5C6B7A";
 const GRID = "#D9E2EC";
@@ -12,9 +13,9 @@ const FRAME = "#E4EBF3";
 export const CHART_PIXELS = { width: 1240, height: 720 };
 export const CHART_DISPLAY = { width: 620, height: 360 };
 
-type Series = { name: string; values: number[]; errors?: number[] };
+export type Series = { name: string; values: number[]; errors?: number[] };
 
-function seriesOf(chart: ReportChart): Series[] {
+export function seriesOf(chart: ReportChart): Series[] {
   if (chart.series?.length) return chart.series;
   return [{ name: chart.metricLabel || "Value", values: chart.values, errors: chart.errors }];
 }
@@ -37,17 +38,19 @@ function ratingLike(chart: ReportChart, values: number[]) {
   return /rating|score|satisfaction|clarity|likert|recommend/.test(text);
 }
 
-function axisDomain(chart: ReportChart, series: Series[]) {
+export function axisDomain(chart: ReportChart, series: Series[]) {
   const values = series.flatMap(item => item.values);
   const metric = `${chart.metricLabel} ${chart.title}`.toLowerCase();
   const correlation = metric.includes("correlation") || chart.metricLabel.trim().toLowerCase() === "r" || (values.every(value => Math.abs(value) <= 1) && values.some(value => value < 0));
   if (correlation) return { min: -1.15, max: 1.15, ticks: [-1, -0.5, 0, 0.5, 1] };
   let min = 0;
   let max = 0;
+  // General report column charts start at zero, as their captions state, even when a confidence interval reaches below zero.
+  const fromZero = ["generalbar", "generalgrouped", "histogram"].includes(chart.type.toLowerCase());
   for (const item of series) {
     item.values.forEach((value, i) => {
       const err = item.errors?.[i] ?? 0;
-      min = Math.min(min, value - err, value);
+      if (!fromZero) min = Math.min(min, value - err, value);
       max = Math.max(max, value + err, value);
     });
   }
@@ -316,8 +319,8 @@ function drawCartesian(ctx: CanvasRenderingContext2D, chart: ReportChart, top: n
         const err = item.errors?.[i];
         if (err && Number.isFinite(err)) {
           const cx = x + barWidth / 2;
-          const y1 = yOf(value + err);
-          const y2 = yOf(value - err);
+          const y1 = Math.max(plotTop, yOf(value + err));
+          const y2 = Math.min(bottom, yOf(value - err));
           ctx.strokeStyle = INK;
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -377,6 +380,202 @@ function drawCartesian(ctx: CanvasRenderingContext2D, chart: ReportChart, top: n
   }
 }
 
+function truncate(ctx: CanvasRenderingContext2D, text: string, width: number) {
+  if (ctx.measureText(text).width <= width) return text;
+  let value = text;
+  while (value.length > 1 && ctx.measureText(`${value}…`).width > width) value = value.slice(0, -1);
+  return `${value}…`;
+}
+
+function generalColors(chart: ReportChart, count: number) {
+  return generalSeriesColors(chart, count).map(color => `#${color}`);
+}
+
+function drawHorizontal(ctx: CanvasRenderingContext2D, chart: ReportChart, top: number, width: number, height: number) {
+  const type = chart.type.toLowerCase();
+  const series = seriesOf(chart);
+  const stacked = type === "stackedbar";
+  const colors = generalColors(chart, series.length);
+  const left = 330;
+  const right = width - 90;
+  const legend = series.length > 1;
+  const legendBottom = legend ? drawLegend(ctx, series.map((item, i) => ({ label: item.name, color: colors[i] })), 36, top + 10, width - 72) + 10 : top + 8;
+  const bottom = height - 78;
+  const count = Math.max(chart.labels.length, 1);
+  const slot = (bottom - legendBottom) / count;
+  const barHeight = stacked ? Math.min(42, slot * 0.62) : Math.max(4, Math.min(34, (slot * 0.7) / series.length));
+  const all = stacked
+    ? [100]
+    : series.flatMap(item => item.values);
+  const percent = stacked || /%|percent/i.test(chart.metricLabel);
+  const max = percent && Math.max(...all, 0) <= 100 ? 100 : Math.max(1, ...all) * 1.12;
+  const xOf = (value: number) => left + (Math.max(0, value) / max) * (right - left);
+
+  ctx.font = "400 15px Calibri, Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  const ticks = percent && max === 100 ? [0, 20, 40, 60, 80, 100] : [0, 0.25, 0.5, 0.75, 1].map(part => Number((part * max).toFixed(2)));
+  for (const tick of ticks) {
+    const x = xOf(tick);
+    ctx.strokeStyle = GRID;
+    ctx.beginPath();
+    ctx.moveTo(x, legendBottom);
+    ctx.lineTo(x, bottom);
+    ctx.stroke();
+    ctx.fillStyle = MUTED;
+    ctx.fillText(`${formatTick(tick)}${percent ? "%" : ""}`, x, bottom + 8);
+  }
+  ctx.fillStyle = MUTED;
+  ctx.font = "500 16px Calibri, Segoe UI, sans-serif";
+  ctx.fillText(chart.metricLabel, (left + right) / 2, bottom + 36);
+
+  chart.labels.forEach((label, i) => {
+    const center = legendBottom + slot * i + slot / 2;
+    ctx.fillStyle = INK;
+    ctx.font = "500 16px Calibri, Segoe UI, sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.fillText(truncate(ctx, label, left - 50), left - 14, center);
+    if (stacked) {
+      const total = series.reduce((sum, item) => sum + Math.max(0, item.values[i] ?? 0), 0) || 1;
+      let cursor = left;
+      series.forEach((item, s) => {
+        const value = Math.max(0, item.values[i] ?? 0);
+        const w = (value / total) * (right - left);
+        ctx.fillStyle = colors[s];
+        ctx.fillRect(cursor, center - barHeight / 2, w, barHeight);
+        if (w > 42) {
+          ctx.fillStyle = s === 2 || colors[s].toUpperCase() === "#CFCFCF" || colors[s].toUpperCase() === "#E9C46A" || colors[s].toUpperCase() === "#A8DAD3" ? INK : "#FFFFFF";
+          ctx.font = "600 13px Calibri, Segoe UI, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(`${value.toFixed(1)}%`, cursor + w / 2, center);
+        }
+        cursor += w;
+      });
+      return;
+    }
+    const groupHeight = series.length * barHeight;
+    series.forEach((item, s) => {
+      const value = item.values[i] ?? 0;
+      const y = center - groupHeight / 2 + s * barHeight;
+      ctx.fillStyle = series.length > 1 ? colors[s] : `#${GENERAL_PALETTE[0]}`;
+      ctx.fillRect(left, y + 1, Math.max(0, xOf(value) - left), Math.max(1, barHeight - 2));
+      ctx.fillStyle = INK;
+      ctx.font = "600 13px Calibri, Segoe UI, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(`${formatTick(value)}${percent ? "%" : ""}`, xOf(value) + 6, y + barHeight / 2);
+    });
+  });
+  ctx.strokeStyle = AXIS;
+  ctx.beginPath();
+  ctx.moveTo(left, legendBottom);
+  ctx.lineTo(left, bottom);
+  ctx.stroke();
+}
+
+function drawScatter(ctx: CanvasRenderingContext2D, chart: ReportChart, top: number, width: number, height: number) {
+  const points = chart.labels.map((label, i) => ({ x: Number(label), y: chart.values[i] })).filter(point => Number.isFinite(point.x) && Number.isFinite(point.y));
+  const left = 100;
+  const right = width - 50;
+  const bottom = height - 80;
+  const plotTop = top + 16;
+  const xs = points.map(point => point.x);
+  const ys = points.map(point => point.y);
+  const xMin = Math.min(0, ...xs), xMax = Math.max(1, ...xs);
+  const yMin = Math.min(0, ...ys), yMax = Math.max(1, ...ys);
+  const xOf = (value: number) => left + ((value - xMin) / (xMax - xMin || 1)) * (right - left);
+  const yOf = (value: number) => bottom - ((value - yMin) / (yMax - yMin || 1)) * (bottom - plotTop);
+  ctx.fillStyle = PLOT;
+  ctx.fillRect(left, plotTop, right - left, bottom - plotTop);
+  ctx.strokeStyle = GRID;
+  ctx.fillStyle = MUTED;
+  ctx.font = "400 15px Calibri, Segoe UI, sans-serif";
+  for (let i = 0; i <= 5; i++) {
+    const yValue = yMin + ((yMax - yMin) * i) / 5;
+    const y = yOf(yValue);
+    ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    ctx.fillText(formatTick(yValue), left - 10, y);
+    const xValue = xMin + ((xMax - xMin) * i) / 5;
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.fillText(formatTick(xValue), xOf(xValue), bottom + 10);
+  }
+  for (const point of points) {
+    ctx.fillStyle = `#${GENERAL_PALETTE[0]}`;
+    ctx.beginPath();
+    ctx.arc(xOf(point.x), yOf(point.y), 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = MUTED;
+  ctx.textAlign = "center";
+  ctx.fillText(chart.subtitle.replace(/^x:\s*/i, "").split("|")[0], (left + right) / 2, bottom + 38);
+  ctx.save();
+  ctx.translate(30, (plotTop + bottom) / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText(chart.metricLabel, 0, 0);
+  ctx.restore();
+}
+
+function heatColor(value: number) {
+  const v = Math.max(-1, Math.min(1, value));
+  const from = v < 0 ? [231, 111, 81] : [255, 255, 255];
+  const to = v < 0 ? [255, 255, 255] : [31, 58, 95];
+  const amount = Math.abs(v);
+  const rgb = from.map((channel, i) => Math.round(channel + (to[i] - channel) * amount));
+  return `rgb(${rgb.join(",")})`;
+}
+
+function drawHeatmap(ctx: CanvasRenderingContext2D, chart: ReportChart, top: number, width: number, height: number) {
+  const rows = chart.series || [];
+  const n = Math.max(chart.labels.length, 1);
+  const left = 300;
+  const topGrid = top + 120;
+  const size = Math.min((width - left - 60) / n, (height - topGrid - 40) / n, 110);
+  ctx.font = "500 15px Calibri, Segoe UI, sans-serif";
+  chart.labels.forEach((label, j) => {
+    ctx.save();
+    ctx.translate(left + j * size + size / 2, topGrid - 10);
+    ctx.rotate(-Math.PI / 5);
+    ctx.fillStyle = INK;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(truncate(ctx, label, 180), 0, 0);
+    ctx.restore();
+  });
+  rows.forEach((row, i) => {
+    ctx.fillStyle = INK;
+    ctx.font = "500 15px Calibri, Segoe UI, sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.fillText(truncate(ctx, row.name, left - 40), left - 12, topGrid + i * size + size / 2);
+    row.values.forEach((value, j) => {
+      const x = left + j * size;
+      const y = topGrid + i * size;
+      ctx.fillStyle = heatColor(value);
+      ctx.fillRect(x, y, size - 3, size - 3);
+      ctx.fillStyle = Math.abs(value) > 0.55 ? "#FFFFFF" : INK;
+      ctx.font = "600 16px Calibri, Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(value.toFixed(2), x + (size - 3) / 2, y + (size - 3) / 2);
+    });
+  });
+}
+
+function drawGeneralColumns(ctx: CanvasRenderingContext2D, chart: ReportChart, top: number, width: number, height: number) {
+  const copy = { ...chart, type: chart.type === "histogram" ? "bar" : chart.type };
+  drawCartesian(ctx, copy, top, width, height, chart.series?.length ? "grouped" : "bar");
+}
+
+function drawGeneralChart(ctx: CanvasRenderingContext2D, chart: ReportChart, top: number, width: number, height: number) {
+  const type = chart.type.toLowerCase();
+  if (type === "hbar" || type === "stackedbar" || type === "groupedhbar") drawHorizontal(ctx, chart, top, width, height);
+  else if (type === "scatter") drawScatter(ctx, chart, top, width, height);
+  else if (type === "heatmap") drawHeatmap(ctx, chart, top, width, height);
+  else if (type === "histogram" || type === "generalbar" || type === "generalgrouped") drawGeneralColumns(ctx, chart, top, width, height);
+  else return false;
+  return true;
+}
+
 export function renderReportChartCanvas(chart: ReportChart) {
   const canvas = document.createElement("canvas");
   canvas.width = CHART_PIXELS.width;
@@ -387,6 +586,7 @@ export function renderReportChartCanvas(chart: ReportChart) {
   drawFrame(ctx, canvas.width, canvas.height);
   const top = drawHeading(ctx, chart, canvas.width);
   const type = chart.type.toLowerCase();
+  if (drawGeneralChart(ctx, chart, top, canvas.width, canvas.height)) return canvas;
   if (type === "doughnut" || type === "pie") drawPie(ctx, chart, top, canvas.width, canvas.height, type === "doughnut");
   else if (type === "line") drawCartesian(ctx, chart, top, canvas.width, canvas.height, "line");
   else if (type === "groupedbar" || chart.series?.length) drawCartesian(ctx, chart, top, canvas.width, canvas.height, "grouped");

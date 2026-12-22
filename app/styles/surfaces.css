@@ -381,21 +381,63 @@ label.field-label { gap:var(--control-gap); min-width:0; font-weight:500; }
   .docx-preview-stage .docx-report-wrapper > section.docx-report { box-shadow: none; margin: 0; }
 }
 .empty.report-empty { gap: 16px; }
-.inferential-setup { display: grid; gap: 16px; padding: 20px; }
+.inferential-setup { display: grid; gap: 18px; padding: 24px; position: relative; overflow: hidden; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.inferential-progress { position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--line); overflow: hidden; }
+.inferential-progress span { display: block; height: 100%; background: var(--ink); transition: width .35s ease; }
+.inferential-progress.loading span { width: 40% !important; animation: inferential-slide 1.1s ease-in-out infinite; }
+@keyframes inferential-slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 .inferential-setup-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .inferential-setup-head h2 { margin: 4px 0 6px; font-size: 20px; letter-spacing: -.03em; }
-.inferential-setup-log { min-height: 160px; max-height: 280px; padding: 0; }
-.inferential-suggestions { flex-wrap: wrap; overflow: visible; }
-.inferential-suggestions button { white-space: normal; display: grid; gap: 4px; text-align: left; max-width: 280px; }
-.inferential-suggestions button span { font-size: 12px; color: var(--secondary); }
-.inferential-compare { display: grid; gap: 16px; }
-.inferential-field-set { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 0; }
-.inferential-field-set legend { font-weight: 650; padding: 0 4px; }
-.inferential-field-set .muted { margin: 6px 0 10px; }
-.inferential-field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
-.inferential-field-choice { display: flex; align-items: flex-start; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: white; }
-.inferential-field-choice.selected { border-color: var(--ink); background: var(--canvas); }
-.inferential-compose { padding: 0; border: 0; }
+.inferential-steps { display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
+.inferential-steps li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--secondary); padding: 4px 12px 4px 4px; border-radius: 999px; background: var(--canvas); }
+.inferential-steps li.current { color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--ink); background: white; }
+.inferential-step-dot { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: white; border: 1px solid var(--line); font-size: 11px; }
+.inferential-steps li.current .inferential-step-dot, .inferential-steps li.done .inferential-step-dot { background: var(--ink); color: white; border-color: var(--ink); }
+.inferential-history { display: flex; flex-wrap: wrap; gap: 6px; }
+.inferential-answer { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--canvas); color: var(--secondary); }
+.inferential-question { display: flex; gap: 12px; align-items: flex-start; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--canvas); }
+.inferential-question-icon { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: white; border: 1px solid var(--line); }
+.inferential-question-body { display: grid; gap: 8px; flex: 1; min-width: 0; }
+.inferential-question-body p { margin: 0; font-size: 15px; line-height: 1.5; }
+.inferential-status { display: flex; align-items: center; gap: 8px; font-size: 13px !important; }
+.inferential-spinner { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--ink); border-radius: 50%; animation: report-spin .8s linear infinite; }
+.inferential-skeleton { display: grid; gap: 8px; }
+.inferential-skeleton i, .inferential-skeleton-card i { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--line) 25%, #f0f0f0 50%, var(--line) 75%); background-size: 200% 100%; animation: inferential-shimmer 1.2s linear infinite; }
+.inferential-skeleton i:last-child { width: 60%; }
+.inferential-skeleton-card { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.inferential-skeleton-card i:first-child { width: 50%; }
+@keyframes inferential-shimmer { to { background-position: -200% 0; } }
+.inferential-section-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--secondary); }
+.inferential-suggestions-block { display: grid; gap: 8px; }
+.inferential-suggestions-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.inferential-suggestion { display: grid; gap: 4px; align-content: start; text-align: left; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: white; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.inferential-suggestion:hover:not(:disabled) { border-color: var(--ink); box-shadow: 0 2px 8px rgb(0 0 0 / .06); transform: translateY(-1px); }
+.inferential-suggestion:disabled { opacity: .55; cursor: not-allowed; }
+.inferential-suggestion span { font-size: 12px; line-height: 1.45; color: var(--secondary); }
+.inferential-compare { display: grid; gap: 14px; }
+.inferential-field-set { border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 0; min-width: 0; display: grid; gap: 12px; }
+.inferential-field-set:disabled { opacity: .6; }
+.inferential-field-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.inferential-field-head h3 { margin: 0; font-size: 14px; }
+.inferential-field-head .muted { margin: 2px 0 0; font-size: 13px; }
+.inferential-count { font-size: 12px; color: var(--secondary); background: var(--canvas); padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.inferential-search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; height: 36px; color: var(--secondary); }
+.inferential-search input { flex: 1; border: 0; outline: 0; background: transparent; font: inherit; min-width: 0; }
+.inferential-field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; max-height: 232px; overflow: auto; padding: 2px; }
+.inferential-field-choice { position: relative; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; background: white; cursor: pointer; font-size: 13px; transition: border-color .15s, background .15s; }
+.inferential-field-choice:hover { border-color: var(--edge); }
+.inferential-field-choice input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.inferential-field-choice:focus-within { outline: 2px solid var(--ink); outline-offset: 1px; }
+.inferential-field-choice.selected { border-color: var(--ink); background: var(--canvas); font-weight: 600; }
+.inferential-mark { display: grid; place-items: center; flex: none; width: 16px; height: 16px; border: 1px solid var(--edge); border-radius: 4px; background: white; color: white; }
+.inferential-field-choice.selected .inferential-mark { background: var(--ink); border-color: var(--ink); }
+.inferential-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inferential-empty { grid-column: 1 / -1; margin: 0; }
+.inferential-footer { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: white; box-shadow: 0 -4px 12px rgb(0 0 0 / .04); }
+.inferential-summary { margin: 0; font-size: 13px; flex: 1; min-width: 200px; }
+.inferential-compose { display: grid; gap: 8px; padding: 0; border: 0; }
+@media (prefers-reduced-motion: reduce) { .inferential-progress.loading span, .inferential-spinner, .inferential-skeleton i, .inferential-skeleton-card i { animation: none; } }
 .report-icon { width: 24px; height: 24px; stroke-width: 1.7; }
 .report-section-menu summary { display: grid; place-items: center; width: var(--control-height); height: var(--control-height); padding: 0; }
 .report-section-menu div { top: calc(100% + 4px); }
@@ -646,3 +688,7 @@ input:is(.form-search,.search):focus {
 .dashboard-lock-card h2 { margin: 0; }
 .dashboard-lock-card p { margin: 0; color: var(--secondary); }
 
+
+.loading-bar { display: block; position: relative; width: 100%; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; margin-bottom: 10px; }
+.loading-bar > span { position: absolute; inset: 0 auto 0 0; width: 40%; background: var(--ink); animation: inferential-slide 1.1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .loading-bar > span { animation: none; width: 100%; opacity: .4; } }

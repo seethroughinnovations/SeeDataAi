@@ -1,15 +1,17 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Check, Ellipsis, Printer, Download, FileChartColumn, RefreshCw, Save } from "lucide-react";
-import type { DocumentBlock, InferentialBrief, Report, WorkspaceDocument } from "@/lib/types";
+import type { DocumentBlock, GeneralBrief, InferentialBrief, Report, WorkspaceDocument } from "@/lib/types";
 import { reportTypes, type ReportType } from "@/lib/types";
 import { findReport, reportTypeShort } from "@/lib/reports/keys";
 import { api } from "@/lib/api";
 import { downloadDocx, inferentialDocxName } from "@/lib/export/inferential-docx";
+import { generalDocxName } from "@/lib/export/general-docx";
 import { reportDocumentBlocks } from "@/lib/reports/document-blocks";
 import { AiIcon, Button, Tip, toast } from "@/components/ui";
 import { DocumentSidebar } from "@/components/documents/document-sidebar";
-import { InferentialDocxPreview } from "@/components/reports/docx-report-preview";
+import { GeneralDocxPreview, InferentialDocxPreview } from "@/components/reports/docx-report-preview";
+import { GeneralSetup } from "@/components/reports/general-setup";
 import { ReportChartView } from "@/components/charts/report-chart";
 import { InferentialSetup } from "@/components/reports/inferential-setup";
 
@@ -26,7 +28,7 @@ export function ReportView({
   reports: Record<string, Report>;
   scopePrefix: string;
   count: number;
-  generate: (type: ReportType, brief?: InferentialBrief) => void;
+  generate: (type: ReportType, brief?: InferentialBrief, generalBrief?: GeneralBrief) => void;
   busy: boolean;
   surveyId: string;
   formId: string | null;
@@ -43,15 +45,16 @@ export function ReportView({
   const report = findReport(reports, scopePrefix, type);
   const typeLabel = reportTypes[type];
   const inferential = report?.data.inferential;
+  const general = report?.data.general;
   const onDocxBlob = useCallback((value: Blob | undefined) => setDocxBlob(value), []);
-  const interviewing = type === "inferential" && Boolean(count) && setup;
+  const interviewing = (type === "inferential" || type === "general") && Boolean(count) && setup;
 
   useEffect(() => {
-    if (type === "inferential" && count && !report && !busy) setSetup(true);
+    if ((type === "inferential" || type === "general") && count && !report && !busy) setSetup(true);
   }, [type, count, report, busy]);
 
   function startGenerate(next: ReportType) {
-    if (next === "inferential") {
+    if (next === "inferential" || next === "general") {
       setSetup(true);
       return;
     }
@@ -61,6 +64,11 @@ export function ReportView({
   function finishInferential(brief: InferentialBrief) {
     setSetup(false);
     generate("inferential", brief);
+  }
+
+  function finishGeneral(brief: GeneralBrief) {
+    setSetup(false);
+    generate("general", undefined, brief);
   }
 
   async function saveToDocuments() {
@@ -92,13 +100,16 @@ export function ReportView({
           <p className="muted">
             {report
               ? <>Saved preview · Generated {new Date(report.generatedAt).toLocaleDateString()} · {report.responseCount} {sourceId ? (report.responseCount === 1 ? "row" : "rows") : (report.responseCount === 1 ? "response" : "responses")} analyzed</>
-              : <>Reports use up to 60 recent {sourceId ? "rows" : "responses"}. Choose a type, then generate and save.</>}
+              : type === "general"
+                ? <>The General report uses all {sourceId ? "rows" : "responses"}. Choose the variables to compare, then generate and save.</>
+                : <>Reports use up to 60 recent {sourceId ? "rows" : "responses"}. Choose a type, then generate and save.</>}
           </p>
         </div>
         <div className="report-action-buttons">
           {report && <>
             <Button onClick={() => window.print()} disabled={busy || saving}><Printer />Print</Button>
             {inferential && <Button onClick={() => docxBlob && downloadDocx(docxBlob, inferentialDocxName(inferential))} disabled={!docxBlob || busy || saving}><Download />Download DOCX</Button>}
+            {general && <Button onClick={() => docxBlob && downloadDocx(docxBlob, generalDocxName(general))} disabled={!docxBlob || busy || saving}><Download />Download DOCX</Button>}
             <Button onClick={() => void saveToDocuments()} disabled={busy || saving}><Save />{saving ? "Saving…" : "Save"}</Button>
             <Button variant="primary" disabled={!count || busy || interviewing} onClick={() => startGenerate(type)}>
               <RefreshCw className={busy ? "spin" : undefined} />{busy ? "Re-running…" : "Re-run report"}
@@ -111,6 +122,7 @@ export function ReportView({
           )}
         </div>
       </div>
+      {(busy || saving) && <div className="loading-bar" role="progressbar" aria-label={busy ? "Generating report" : "Saving report"}><span /></div>}
       <div className="report-type-tabs" role="tablist" aria-label="Report type">
         {types.map(t => {
           const saved = Boolean(findReport(reports, scopePrefix, t));
@@ -123,7 +135,7 @@ export function ReportView({
               aria-selected={active}
               className={active ? "active" : ""}
               disabled={busy}
-              onClick={() => { setType(t); setSetup(t === "inferential" && !findReport(reports, scopePrefix, "inferential")); }}
+              onClick={() => { setType(t); setSetup((t === "inferential" || t === "general") && !findReport(reports, scopePrefix, t)); }}
             >
               <span>{reportTypeShort[t]}</span>
               {saved && <Check className="report-type-saved" aria-label="Saved" />}
@@ -138,14 +150,22 @@ export function ReportView({
     return (
       <div className="stack report-view">
         {toolbar}
-        <InferentialSetup
+        {type === "general" ? <GeneralSetup
+          surveyId={surveyId}
+          formId={formId}
+          sourceId={sourceId}
+          busy={busy}
+          initial={report?.data.generalBrief}
+          onCancel={report ? () => setSetup(false) : undefined}
+          onReady={finishGeneral}
+        /> : <InferentialSetup
           surveyId={surveyId}
           formId={formId}
           sourceId={sourceId}
           busy={busy}
           onCancel={report ? () => setSetup(false) : undefined}
           onReady={finishInferential}
-        />
+        />}
       </div>
     );
   }
@@ -161,11 +181,13 @@ export function ReportView({
             {count
               ? type === "inferential"
                 ? `Answer a few questions, then generate an inferential report from ${count} recorded ${sourceId ? (count === 1 ? "row" : "rows") : (count === 1 ? "response" : "responses")}.`
+                : type === "general"
+                  ? `Choose the variables to compare, then generate a general survey report from ${count} recorded ${sourceId ? (count === 1 ? "row" : "rows") : (count === 1 ? "response" : "responses")}.`
                 : `Generate a ${typeLabel.toLowerCase()} from ${count} recorded ${sourceId ? (count === 1 ? "row" : "rows") : (count === 1 ? "response" : "responses")}. It saves automatically so you can switch types and preview later.`
               : sourceId ? "Import rows before generating a report." : "Collect responses or import data before generating a report."}
           </p>
           <Button variant="primary" disabled={!count || busy} onClick={() => startGenerate(type)}>
-            <FileChartColumn />{busy ? "Generating…" : type === "inferential" ? "Start questions" : "Generate & save"}
+            <FileChartColumn />{busy ? "Generating…" : type === "inferential" ? "Start questions" : type === "general" ? "Choose variables" : "Generate & save"}
           </Button>
         </div>
       </div>
@@ -173,6 +195,14 @@ export function ReportView({
   }
 
   const data = report.data;
+  if (data.general) {
+    return (
+      <div className="stack report-view">
+        {toolbar}
+        <GeneralDocxPreview report={data.general} blob={docxBlob} onBlob={onDocxBlob} />
+      </div>
+    );
+  }
   if (data.inferential) {
     return (
       <div className="stack report-view">

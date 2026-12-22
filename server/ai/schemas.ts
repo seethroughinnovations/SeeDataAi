@@ -40,6 +40,7 @@ export const formResponseSchema = {
 };
 
 export const reportInstructions: Record<ReportType, string> = {
+  general: "Produce a general survey report following the general survey report template.",
   descriptive: "Produce descriptive statistical analysis: summarize valid response counts, missing data, frequencies and percentages; for suitable numeric variables include center and spread where supported. Explain denominators and avoid causal or population-level claims.",
   inferential: "Produce inferential statistical analysis only where the data and study design support it. State the hypothesis, test, assumptions, sample sizes, effect sizes and uncertainty where calculable. Do not invent p-values, confidence intervals, significance, random sampling, independence or causal effects. If a valid test cannot be established or reliably calculated, explain why and describe the evidence as exploratory instead.",
   qualitative: "Produce a qualitative report focused on open-ended answers: identify recurring themes, contrasting views and illustrative excerpts grounded in the responses. Explain how themes were derived and their limitations. Do not invent quotations or overstate theme prevalence; if there is insufficient text, say so.",
