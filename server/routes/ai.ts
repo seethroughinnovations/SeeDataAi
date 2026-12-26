@@ -57,15 +57,9 @@ export async function handleAi(request: Request, id?: string, action?: string) {
     const { units } = await analysisUnits(workspace, input.surveyId, input.formId, input.sourceId);
     if (!units.length) fail(404, "No matching forms or data sources.");
     const sourceIds = new Set(workspace.dataSources.map(source => source.id));
-    const forms = await Promise.all(units.map(async ({ form }) => {
-      const imported = sourceIds.has(form.id);
-      const samples: { submittedAt: string; answers: Record<string, Answer> }[] = [];
-      for (let offset = 0; ; offset += 500) {
-        const page = imported ? await repo.dataRows(form.id, 500, offset) : await repo.responses(form.id, 500, offset);
-        for (const row of page.rows) samples.push({ submittedAt: row.submittedAt, answers: row.answers });
-        if (!page.rows.length || offset + page.rows.length >= page.total) break;
-      }
-      return { id: form.id, title: form.title, fields: form.fields, samples, imported };
+    const forms = units.map(({ form, page }) => ({
+      id: form.id, title: form.title, fields: form.fields, imported: sourceIds.has(form.id),
+      samples: page.rows.map(row => ({ submittedAt: row.submittedAt, answers: row.answers })),
     }));
     return json({ fields: generalFieldChoices(forms, new Set(forms.filter(form => form.imported).map(form => form.id))) });
   }
@@ -127,8 +121,8 @@ export async function handleAi(request: Request, id?: string, action?: string) {
     const survey = workspace.surveys.find(s => s.id === input.surveyId)!;
     const forms = formPages.map(item => item.form);
     const redact = (form: Form, answers: Record<string, Answer>) => Object.fromEntries(Object.entries(answers).map(([key, value]) =>
-      [key, ["image", "images"].includes(form.fields.find(field => field.id === key)?.type || "") ? "[image omitted]" : typeof value === "string" ? value.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[redacted]").slice(0, 2000) : value]));
-    const count = formPages.reduce((sum, item) => sum + item.page.total, 0);
+      [key, ["image", "images"].includes(form.fields.find(field => field.id === key)?.type || "") ? "[image omitted]" : typeof value === "string" ? value.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[redacted]") : value]));
+    const count = formPages.reduce((sum, item) => sum + item.page.rows.length, 0);
     if (!count) fail(400, "Collect responses or import data before generating a report.");
     let brief: InferentialBrief | undefined;
     if (input.reportType === "inferential") {
@@ -141,16 +135,9 @@ export async function handleAi(request: Request, id?: string, action?: string) {
     }
     if (input.reportType === "general") {
       const sourceIds = new Set(workspace.dataSources.map(source => source.id));
-      const units = await Promise.all(formPages.map(async ({ form }) => {
-        const imported = sourceIds.has(form.id);
-        const samples: { id: string; submittedAt: string; answers: Record<string, Answer> }[] = [];
-        const batch = 500;
-        for (let offset = 0; ; offset += batch) {
-          const page = imported ? await repo.dataRows(form.id, batch, offset) : await repo.responses(form.id, batch, offset);
-          for (const row of page.rows) samples.push({ id: row.id, submittedAt: row.submittedAt, answers: redact(form, row.answers) });
-          if (!page.rows.length || offset + page.rows.length >= page.total) break;
-        }
-        return { id: form.id, title: form.title, fields: form.fields, samples, imported };
+      const units = formPages.map(({ form, page }) => ({
+        id: form.id, title: form.title, fields: form.fields, imported: sourceIds.has(form.id),
+        samples: page.rows.map(row => ({ id: row.id, submittedAt: row.submittedAt, answers: redact(form, row.answers) })),
       }));
       const choices = generalFieldChoices(units, new Set(units.filter(unit => unit.imported).map(unit => unit.id)));
       const comparableCount = choices.length;
@@ -163,15 +150,15 @@ export async function handleAi(request: Request, id?: string, action?: string) {
         surveyDescription: survey.description,
         forms: units.map(({ id, title, fields, samples }) => ({ id, title, fields, samples })),
         brief: generalBrief,
+        totalRecorded: formPages.reduce((sum, { page }) => sum + page.total, 0),
         importedForms: units.filter(unit => unit.imported).map(unit => unit.id),
-      } as Parameters<typeof generateGeneralReport>[0]);
+      });
       const prefix = input.sourceId ? `source_${input.sourceId}` : input.formId ? `form_${input.formId}` : `survey_${input.surveyId}`;
-      const total = units.reduce((sum, unit) => sum + unit.samples.length, 0);
       const report = {
         id: `${prefix}_general`,
         ...input,
         generatedAt: new Date().toISOString(),
-        responseCount: total || count,
+        responseCount: count,
         data,
       };
       await repo.saveReport(report);

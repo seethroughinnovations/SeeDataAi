@@ -1,3 +1,4 @@
+import { ROW_LIMIT } from "@/lib/row-limit";
 import { json } from "@/server/http/response";
 import * as repo from "@/server/repositories";
 import type { Form, Workspace } from "@/lib/types";
@@ -9,17 +10,22 @@ export async function analysisUnits(workspace: Workspace, surveyId: string, form
     const source = workspace.dataSources.find(item => item.surveyId === surveyId && item.id === sourceId);
     if (!source) return { forms: [] as Form[], units: [] as { form: Form; page: Page }[] };
     const form = repo.dataSourceAsForm(source);
-    return { forms: [form], units: [{ form, page: await repo.dataRows(source.id, 60, 0) }] };
+    return { forms: [form], units: [{ form, page: await repo.dataRows(source.id, ROW_LIMIT, 0) }] };
   }
   const forms = workspace.forms.filter(f => f.surveyId === surveyId && (!formId || f.id === formId));
   const sources = formId ? [] : workspace.dataSources.filter(source => source.surveyId === surveyId);
-  return {
-    forms,
-    units: [
-      ...await Promise.all(forms.map(async form => ({ form, page: await repo.responses(form.id, 60, 0) }))),
-      ...await Promise.all(sources.map(async source => ({ form: repo.dataSourceAsForm(source), page: await repo.dataRows(source.id, 60, 0) }))),
-    ],
-  };
+  const units = await Promise.all([
+    ...forms.map(async form => ({ form, page: await repo.responses(form.id, ROW_LIMIT, 0) })),
+    ...sources.map(async source => ({ form: repo.dataSourceAsForm(source), page: await repo.dataRows(source.id, ROW_LIMIT, 0) })),
+  ]);
+  // Each page is already newest first. Apply one shared budget across sources.
+  const newest = units.flatMap(unit => unit.page.rows.map(row => ({ unit, row })))
+    .sort((a, b) => b.row.submittedAt.localeCompare(a.row.submittedAt))
+    .slice(0, ROW_LIMIT);
+  const counts = new Map<typeof units[number], number>();
+  for (const { unit } of newest) counts.set(unit, (counts.get(unit) ?? 0) + 1);
+  for (const unit of units) unit.page.rows.length = counts.get(unit) ?? 0;
+  return { forms, units };
 }
 
 export async function handleAnalytics(request: Request, id: string, action?: string) {

@@ -1,3 +1,4 @@
+import { ROW_LIMIT } from "@/lib/row-limit";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { db } from "@/server/db";
@@ -17,7 +18,7 @@ export async function handleSurveys(request: Request, method: string, id?: strin
     const { parseCsv, parseSurveyCsv, parseDataSourceCsv } = await import("@/lib/csv");
     const rowsRaw = parseCsv(input.csv.replace(/^\uFEFF/, ""));
     if (!rowsRaw.length) fail(400, "CSV is empty.");
-    if (rowsRaw.length - 1 > 500) fail(400, "CSV can include at most 500 data rows.");
+    if (rowsRaw.length - 1 > ROW_LIMIT) fail(400, `CSV can include at most ${ROW_LIMIT} data rows.`);
     if (input.mode === "data") {
       if (!(await (await db()).prepare("SELECT 1 FROM surveys WHERE id = ?").get(id))) fail(404, "Survey not found.");
       let parsed;

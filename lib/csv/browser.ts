@@ -1,7 +1,8 @@
+import { ROW_LIMIT } from "../row-limit";
 import { parseCsv } from "./parse";
 
 const MAX_CSV_BYTES = 2 * 1024 * 1024;
-const MAX_IMPORT_ROWS = 500;
+
 
 export function downloadCsv(filename: string, content: string) {
   const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
@@ -21,7 +22,7 @@ export async function readCsvFile(file: File) {
   const text = await file.text();
   const rows = parseCsv(text.replace(/^\uFEFF/, ""));
   if (!rows.length) throw new Error("CSV is empty.");
-  if (rows.length - 1 > MAX_IMPORT_ROWS) throw new Error(`CSV can include at most ${MAX_IMPORT_ROWS} data rows.`);
+  if (rows.length - 1 > ROW_LIMIT) throw new Error(`CSV can include at most ${ROW_LIMIT} data rows.`);
   return rows;
 }
 

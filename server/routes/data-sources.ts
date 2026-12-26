@@ -1,3 +1,4 @@
+import { ROW_LIMIT } from "@/lib/row-limit";
 import { z } from "zod";
 import { HttpError, fail } from "@/server/errors";
 import { csvEscape } from "@/server/http/csv";
@@ -18,7 +19,7 @@ export async function handleDataSources(request: Request, method: string, id: st
     const { parseCsv, validateResponseCsv, responseRowsFromCsv } = await import("@/lib/csv");
     const rowsRaw = parseCsv(input.csv.replace(/^\uFEFF/, ""));
     if (!rowsRaw.length) fail(400, "CSV is empty.");
-    if (rowsRaw.length - 1 > 500) fail(400, "CSV can include at most 500 data rows.");
+    if (rowsRaw.length - 1 > ROW_LIMIT) fail(400, `CSV can include at most ${ROW_LIMIT} data rows.`);
     const form = repo.dataSourceAsForm(source);
     const check = validateResponseCsv(form, rowsRaw);
     if (!check.ok) fail(400, check.summary);

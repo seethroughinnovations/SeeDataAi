@@ -48,7 +48,7 @@ Run one Node process with a persistent SQLite volume. Place an HTTPS reverse pro
 - `server/` contains authentication, validation, SQLite access, HTTP helpers, per-resource API handlers, repositories, Gemini integration, and analytics.
 - `lib/` contains shared types, the browser API client, routing, form flow, CSV parse/samples, report helpers, inferential briefs, and export utilities.
 
-Form edits use version checks to prevent overwriting concurrent changes. Responses retain the question definitions used at submission. Survey and form deletion removes related records. CSV exports stream in pages. Reports use up to 60 recent responses per form and the total response count. Review generated reports before sharing them.
+Form edits use version checks to prevent overwriting concurrent changes. Responses retain the question definitions used at submission. Survey and form deletion removes related records. CSV exports stream in pages. Reports use the latest 500 rows across the selection. CSV uploads may bring each form or data source to at most 500 rows. Review generated reports before sharing them.
 
 ## Backup and restore
 

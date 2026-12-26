@@ -1,3 +1,4 @@
+import { appendCsv } from "./csv-import";
 import { randomUUID } from "node:crypto";
 import { batch, db, type BatchStatement } from "@/server/db";
 import { fail } from "@/server/errors";
@@ -41,7 +42,7 @@ export async function insertDataRow(source: DataSource, answers: DataRow["answer
   return { id: row.id };
 }
 export async function importDataRows(source: DataSource, rows: { answers: DataRow["answers"]; submittedAt?: string }[]) {
-  await batch(rows.map(row => dataRowStatement(source, row.answers, row.submittedAt).statement));
+  await appendCsv("data_rows", source.id, rows.map(row => dataRowStatement(source, row.answers, row.submittedAt).statement));
   return { count: rows.length };
 }
 export async function dataRows(sourceId: string, limit: number, offset: number) {

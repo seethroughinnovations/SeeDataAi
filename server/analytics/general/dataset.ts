@@ -8,6 +8,8 @@ export interface GeneralFormInput {
 }
 
 export interface GeneralDataset {
+  totalRecorded?: number;
+  importedForms?: string[];
   surveyName: string;
   surveyDescription: string;
   forms: GeneralFormInput[];

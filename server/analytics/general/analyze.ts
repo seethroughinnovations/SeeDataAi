@@ -1034,6 +1034,9 @@ export function analyzeGeneral(
   rows: GeneralRow[],
   plan: GeneralCalculationPlan,
 ): Omit<GeneralReport, "narrativeSource"> & { fallback: Record<string, string> } {
+  const coverage = dataset.totalRecorded && dataset.totalRecorded > rows.length
+    ? `The analysis includes the latest ${rows.length} of ${dataset.totalRecorded} recorded responses.`
+    : `The analysis includes all ${rows.length} eligible responses.`;
   const ctx: Context = { variables, rows, byKey: new Map(variables.map(variable => [variable.key, variable])), table: 0, figure: 0, quality: [] };
   const get = (key: string) => ctx.byKey.get(key);
   const ofType = (type: GeneralPlannedAnalysis["type"]) => plan.analyses.filter(item => item.type === type);
@@ -1138,7 +1141,7 @@ export function analyzeGeneral(
       "Open-ended answers were grouped into themes and counted. Method: themes and keywords were proposed automatically from recurring words in the answers, and each answer was tagged when any keyword appeared in its text; capitals were ignored. This keyword coding is a first pass: read at least 30 answers first, write the themes, then tag, and have a second person check a sample. One answer can carry several themes, so percentages can add to more than 100%.",
     ] : []),
     section("11", "11. Data quality and limitations", [], [
-      `The analysis includes all ${rows.length} eligible responses.`,
+      coverage,
     ], [
       ...quality.lines,
 
@@ -1192,7 +1195,7 @@ export function analyzeGeneral(
       preparedBy: "See Through",
       preparedDate: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
       respondents: rows.length,
-      filter: "No filter was set, so all respondents are included.",
+      filter: coverage,
       periodStart,
       periodEnd,
     },

@@ -1,3 +1,4 @@
+import { prepareEvidence } from "./evidence";
 import { z } from "zod";
 import type { GeneralBlock, GeneralBrief, GeneralCalculationPlan, GeneralReport, ReportData } from "@/lib/types";
 import { analyzeGeneral } from "@/server/analytics/general/analyze";
@@ -134,9 +135,12 @@ Respondents: ${rows}
 Variables: ${JSON.stringify(catalog)}
 Availability: ${JSON.stringify(availability(variables))}
 Variables chosen by the user: ${JSON.stringify(dataset.brief || {})}
-Open-text samples for theme keywords: ${JSON.stringify(variables.filter(variable => variable.type === "opentext").map(variable => ({ key: variable.key, label: variable.label, answers: variable.text.filter(Boolean).slice(0, 40).map(text => String(text).slice(0, 500)) })))}`;
+Open-text evidence for theme keywords: `;
   try {
-    const parsed = planSchema.safeParse(await generate(prompt, undefined, z.toJSONSchema(planSchema), systemInstruction, REPORT_MODEL));
+    const evidence = await prepareEvidence(variables.filter(variable => variable.type === "opentext")
+      .flatMap(variable => variable.text.flatMap((answer, row) => answer ? [{ key: variable.key, row, answer }] : [])),
+      "Identify themes and exact matching keywords per question key.");
+    const parsed = planSchema.safeParse(await generate(prompt + evidence, undefined, z.toJSONSchema(planSchema), systemInstruction, REPORT_MODEL));
     if (!parsed.success) {
       console.warn(JSON.stringify({ event: "general_plan_fallback", reason: "invalid plan format" }));
       return { ...fallback, notes: [...fallback.notes] };
@@ -313,7 +317,7 @@ export function generalToReportData(report: GeneralReport, brief?: GeneralBrief)
 
 export async function generateGeneralReport(dataset: GeneralDataset): Promise<ReportData> {
   const rows = collectRows(dataset);
-  const imported = new Set((dataset as GeneralDataset & { importedForms?: string[] }).importedForms || []);
+  const imported = new Set(dataset.importedForms || []);
   const variables = buildVariables(dataset, rows, imported);
   const plan = await planWithAi(dataset, variables, rows.length);
   const computed = analyzeGeneral(dataset, variables, rows, plan);

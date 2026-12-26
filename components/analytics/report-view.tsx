@@ -1,4 +1,5 @@
 "use client";
+import { ROW_LIMIT } from "@/lib/row-limit";
 import { useCallback, useEffect, useState } from "react";
 import { Check, Ellipsis, Printer, Download, FileChartColumn, RefreshCw, Save } from "lucide-react";
 import type { DocumentBlock, GeneralBrief, InferentialBrief, Report, WorkspaceDocument } from "@/lib/types";
@@ -114,9 +115,7 @@ export function ReportView({
           <p className="muted">
             {report
               ? <>{previous ? "Previous version" : "Latest version"} · {new Date(report.generatedAt).toLocaleString()} · {report.responseCount} {sourceId ? (report.responseCount === 1 ? "row" : "rows") : (report.responseCount === 1 ? "response" : "responses")} analyzed</>
-              : type === "general"
-                ? <>The General report uses all {sourceId ? "rows" : "responses"}. Choose the variables to compare, then generate and save.</>
-                : <>Reports use up to 60 recent {sourceId ? "rows" : "responses"}. Choose a type, then generate and save.</>}
+              : <>Reports use up to {ROW_LIMIT} of the latest {sourceId ? "rows" : "responses"} across your selection.</>}
           </p>
         </div>
         <div className="report-action-buttons">

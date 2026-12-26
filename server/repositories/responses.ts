@@ -1,3 +1,4 @@
+import { appendCsv } from "./csv-import";
 import { randomUUID } from "node:crypto";
 import { batch, db, type BatchStatement } from "@/server/db";
 import type { Form, LinkEventInput, ResponseRecord } from "@/lib/types";
@@ -28,7 +29,7 @@ export function responseInsertStatements(form: Form, rows: { answers: ResponseRe
   return rows.map(row => responseStatement(form, row.answers, row.submittedAt).statement);
 }
 export async function importResponses(form: Form, rows: { answers: ResponseRecord["answers"]; submittedAt?: string }[]) {
-  await batch(rows.map(row => responseStatement(form, row.answers, row.submittedAt).statement));
+  await appendCsv("responses", form.id, rows.map(row => responseStatement(form, row.answers, row.submittedAt).statement));
   return { count: rows.length };
 }
 export async function responses(formId: string, limit: number, offset: number) {
