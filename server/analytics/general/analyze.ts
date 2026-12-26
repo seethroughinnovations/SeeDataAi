@@ -149,9 +149,9 @@ function categoricalBlock(ctx: Context, variable: GeneralVariable): GeneralBlock
   const summary = !valid
     ? `${variable.label} has no answered values.`
     : top && tied.length > 1
-      ? `${variable.label}: ${tied.map(item => item.label).join(" and ")} were equally the most common answers, each given by ${top.count} of ${valid} respondents who answered (${formatPercent(pct(top.count, valid))}, 95% CI ${ciPercent(wilson(top.count, valid).low, wilson(top.count, valid).high)}).${ordered.length > 1 ? ` ${ordered.length} categories were recorded.` : ""}`
+      ? `${variable.label}: ${tied.map(item => item.label).join(" and ")} each accounted for ${top.count} of ${valid} responses (${formatPercent(pct(top.count, valid))}, 95% CI ${ciPercent(wilson(top.count, valid).low, wilson(top.count, valid).high)}).`
       : top
-      ? `${variable.label}: the most common answer was ${top.label}, given by ${top.count} of ${valid} respondents who answered (${formatPercent(pct(top.count, valid))}, 95% CI ${ciPercent(wilson(top.count, valid).low, wilson(top.count, valid).high)}).${ordered.length > 1 ? ` ${ordered.length} categories were recorded.` : ""}`
+      ? `${variable.label}: the most common answer was ${top.label}, given by ${top.count} of ${valid} responses (${formatPercent(pct(top.count, valid))}, 95% CI ${ciPercent(wilson(top.count, valid).low, wilson(top.count, valid).high)}).`
       : `${variable.label} has no answered values.`;
   const shown = chartSubset(ordered.map(item => ({ ...item })));
   const figure = nextFigure(ctx);
@@ -180,7 +180,7 @@ function categoricalBlock(ctx: Context, variable: GeneralVariable): GeneralBlock
     },
     summary,
     chart,
-    figure: `Figure ${figure}. Horizontal bar chart of ${variable.label}${variable.type === "rating" ? ", in scale order" : ", sorted from highest to lowest"}.${shown.note}`,
+    figure: `Figure ${figure}. ${variable.label} distribution (% of ${valid} valid responses).${shown.note}`,
     strength: top && valid ? pct(top.count, valid) / 100 : 0,
   }));
 }
@@ -225,7 +225,7 @@ function continuousSummary(variable: GeneralVariable) {
   const skew = skewness(values);
   const kurtosis = excessKurtosis(values);
   if (n < 2) return `${variable.label}: ${n} valid ${n === 1 ? "answer" : "answers"}, which is too few to describe the spread.`;
-  return `${variable.label}: mean ${formatNumber(mean(values))} (SD ${formatNumber(sd(values))}, 95% CI ${ciNumber(interval.low, interval.high)}), median ${formatNumber(median(values))}, range ${formatNumber(Math.min(...values))} to ${formatNumber(Math.max(...values))}, based on ${n} valid answers. ${shapeIsSkewed(values) ? `The distribution is skewed or heavy-tailed (skewness ${formatNumber(skew)}, excess kurtosis ${formatNumber(kurtosis)}), so prefer the median and non-parametric tests.` : `The distribution is roughly normal (skewness ${formatNumber(skew)}, excess kurtosis ${formatNumber(kurtosis)}): mean and parametric tests suit.`}`;
+  return `${variable.label}: mean ${formatNumber(mean(values))} (SD ${formatNumber(sd(values))}, 95% CI ${ciNumber(interval.low, interval.high)}), median ${formatNumber(median(values))}, range ${formatNumber(Math.min(...values))} to ${formatNumber(Math.max(...values))}, based on ${n} valid answers. ${shapeIsSkewed(values) ? `The distribution is skewed or heavy-tailed (skewness ${formatNumber(skew)}, excess kurtosis ${formatNumber(kurtosis)}), so the median better represents the centre.` : `The distribution is roughly normal (skewness ${formatNumber(skew)}, excess kurtosis ${formatNumber(kurtosis)}).`}`;
 }
 
 function continuousChart(ctx: Context, variable: GeneralVariable): { chart: ReportChart; figure: string } | undefined {
@@ -315,7 +315,7 @@ function multiselectBlock(ctx: Context, variable: GeneralVariable): GeneralBlock
   const number = nextTable(ctx);
   const top = items[0];
   const summary = base && top
-    ? `${variable.label}: ${top.label} was chosen by ${top.count} of ${base} respondents who answered (${formatPercent(pct(top.count, base))}). Respondents could choose several options, so percentages can add to more than 100%.`
+    ? `${variable.label}: ${top.label} was chosen by ${top.count} of ${base} respondents (${formatPercent(pct(top.count, base))}). Respondents could choose several options, so percentages can add to more than 100%.`
     : `${variable.label}: no respondent chose an option.`;
   const shown = chartSubset(items);
   const figure = nextFigure(ctx);
@@ -485,10 +485,10 @@ function compareBlock(ctx: Context, outcome: GeneralVariable, group: GeneralVari
     if (smallest < CAUTION_SIZE) reasons.push(`small groups (smallest group has ${smallest})`);
     if (welch && mw && (welch.p < ALPHA) !== (mw.p < ALPHA)) reasons.push("the two tests fall on different sides of 0.05");
     const agree = welch && mw ? (welch.p < ALPHA) === (mw.p < ALPHA) : false;
-    notes.push(`Result to report: ${preferNonParametric ? "non-parametric" : "parametric"}, because ${reasons.length ? reasons.join(" and ") : "the data are roughly normal, groups are not small, and both tests agree"}.`);
+    notes.push(`Primary analysis: ${preferNonParametric ? "non-parametric" : "parametric"}, because ${reasons.length ? reasons.join(" and ") : "the data are roughly normal, groups are not small, and both tests agree"}.`);
     notes.push(welch && mw
-      ? `Agreement check: ${agree ? "Yes" : "No: report the non-parametric result and say so"}.`
-      : "Agreement check: not available, because only one of the two tests could be calculated. Report the non-parametric result.");
+      ? `${agree ? "Both tests agree on statistical significance" : "The tests differ in statistical significance"}.`
+      : "Agreement check: not available, because only one of the two tests could be calculated.");
     const reportedP = preferNonParametric ? mw?.p : welch?.p;
     const significant = Number.isFinite(reportedP) && (reportedP as number) < ALPHA;
     const higher = mean(a.values) >= mean(b.values) ? a : b;
@@ -512,10 +512,10 @@ function compareBlock(ctx: Context, outcome: GeneralVariable, group: GeneralVari
     if (smallest < CAUTION_SIZE) reasons.push(`small groups (smallest group has ${smallest})`);
     if (!agree && anovaAvailable) reasons.push("the two tests fall on different sides of 0.05");
     if (!anovaAvailable) reasons.push("one-way ANOVA could not be calculated");
-    notes.push(`Result to report: ${preferNonParametric ? "non-parametric" : "parametric"}, because ${reasons.length ? reasons.join(" and ") : "the data are roughly normal, groups are not small, and both tests agree"}.`);
+    notes.push(`Primary analysis: ${preferNonParametric ? "non-parametric" : "parametric"}, because ${reasons.length ? reasons.join(" and ") : "the data are roughly normal, groups are not small, and both tests agree"}.`);
     notes.push(anovaAvailable && kw
-      ? `Agreement check: ${agree ? "Yes" : "No: report the non-parametric result and say so"}.`
-      : "Agreement check: not available, because only one of the two tests could be calculated. Report the non-parametric result.");
+      ? `${agree ? "Both tests agree on statistical significance" : "The tests differ in statistical significance"}.`
+      : "Agreement check: not available, because only one of the two tests could be calculated.");
     const reportedP = preferNonParametric ? kw?.p : anova?.p;
     const significant = Number.isFinite(reportedP) && (reportedP as number) < ALPHA;
     const sorted = [...usable].sort((a, b) => mean(b.values) - mean(a.values));
@@ -741,7 +741,7 @@ function pairedBlock(ctx: Context, before: GeneralVariable, after: GeneralVariab
       const agree = Number.isFinite(wilcoxon.p) && (paired.p < ALPHA) === (wilcoxon.p < ALPHA);
       const ordinal = before.type === "rating" || after.type === "rating";
       const preferNonParametric = differencesSkewed || ordinal || paired.n < CAUTION_SIZE || !agree;
-      notes.push(`Agreement check: ${agree ? "Yes" : "No: report the non-parametric result and say so"}. Result to report: ${preferNonParametric ? "non-parametric" : "parametric"}, because ${preferNonParametric ? [differencesSkewed ? "the changes are skewed or heavy-tailed" : "", ordinal ? "the measures are ordinal rating scales" : "", paired.n < CAUTION_SIZE ? `there are ${paired.n} matched respondents` : "", !agree ? "the two tests fall on different sides of 0.05" : ""].filter(Boolean).join(" and ") : "the changes are roughly normal, the matched sample is not small, and both tests agree"}.`);
+      notes.push(`${agree ? "Both tests agree on statistical significance" : "The tests differ in statistical significance"}. Primary analysis: ${preferNonParametric ? "non-parametric" : "parametric"}, because ${preferNonParametric ? [differencesSkewed ? "the changes are skewed or heavy-tailed" : "", ordinal ? "the measures are ordinal rating scales" : "", paired.n < CAUTION_SIZE ? `there are ${paired.n} matched respondents` : "", !agree ? "the two tests fall on different sides of 0.05" : ""].filter(Boolean).join(" and ") : "the changes are roughly normal, the matched sample is not small, and both tests agree"}.`);
       extraSummaries.push({ label: "Summary (Wilcoxon):", text: `Wilcoxon signed-rank p ${formatP(wilcoxon.p)}: ${after.label} increased for ${wilcoxon.increased} and decreased for ${wilcoxon.decreased} of ${wilcoxon.n} respondents with a change. The change is ${Number.isFinite(wilcoxon.p) && wilcoxon.p < ALPHA ? "statistically significant" : "not statistically significant"}.` });
       const p = preferNonParametric && Number.isFinite(wilcoxon.p) ? wilcoxon.p : paired.p;
       const significant = Number.isFinite(p) && p < ALPHA;
@@ -1023,7 +1023,7 @@ export function dataQuality(variables: GeneralVariable[], rows: GeneralRow[]) {
     .reduce((sum, variable) => sum + variable.numbers.filter(value => value !== null && (value < 1 || value > 5 || !Number.isInteger(value))).length, 0);
   lines.push(ids.length ? `Duplicate IDs: ${duplicates}.` : "Duplicate IDs: no ID column was identified.");
   lines.push(`Missing answers: ${missing} of ${cells} answers across ${analysed.length} analysed ${analysed.length === 1 ? "variable" : "variables"}${cells ? ` (${formatPercent(pct(missing, cells))})` : ""}.`);
-  lines.push(`Values outside the allowed range: ${outOfRange} rating ${outOfRange === 1 ? "answer" : "answers"} outside 1 to 5.`);
+  if (variables.some(v => v.type === "rating" || v.fieldType === "rating")) lines.push(`Values outside the allowed range: ${outOfRange} rating ${outOfRange === 1 ? "answer" : "answers"} outside 1 to 5.`);
   return { lines, missing, cells, duplicates, outOfRange };
 }
 
@@ -1118,66 +1118,64 @@ export function analyzeGeneral(
 
   const quality = dataQuality(variables, rows);
   const dates = rows.map(row => row.submittedAt).filter(Boolean).sort();
-  const titleSource = dataset.forms.length === 1 ? dataset.forms[0].title : dataset.surveyName;
   const allBlocks = [...profile, ...multi, ...agreement, ...comparisons, ...paired, ...correlations, ...themeBlocks];
-  const strongest = [...allBlocks].sort((a, b) => b.strength - a.strength).slice(0, 3);
+  const analytical = [...paired, ...comparisons, ...correlations];
+  const strongest = [...(analytical.length ? analytical : allBlocks)].sort((a, b) => b.strength - a.strength).slice(0, 3);
 
-  const comparisonNote = plan.notes;
   const selectedLabels = [...(dataset.brief?.outcomeKeys || []), ...(dataset.brief?.compareWithKeys || [])]
     .map(key => ctx.byKey.get(key)?.label)
     .filter((label): label is string => Boolean(label));
 
   const sections = [
     section("3", "3. Respondent profile", profile),
-    section("4", "4. Questions where people chose several answers", multi),
+    section("4", "4. Multiple-response questions", multi),
     section("5", "5. Agreement scales", agreement),
-    section("6", "6. Comparing groups", comparisons, comparisons.length ? [] : [
-      selectedLabels.length
-        ? "The selected variables could not be compared with the comparison methods in this report."
-        : "No variables were selected for comparison.",
-      ...comparisonNote,
-    ]),
+    section("6", "6. Group comparisons", comparisons),
     section("7", "7. Change over time (paired data)", paired),
     section("8", "8. Relationships between continuous variables", correlations),
     section("9", "9. Open-text answers (qualitative analysis)", themeBlocks, themeBlocks.length ? [
       "Open-ended answers were grouped into themes and counted. Method: themes and keywords were proposed automatically from recurring words in the answers, and each answer was tagged when any keyword appeared in its text; capitals were ignored. This keyword coding is a first pass: read at least 30 answers first, write the themes, then tag, and have a second person check a sample. One answer can carry several themes, so percentages can add to more than 100%.",
     ] : []),
     section("11", "11. Data quality and limitations", [], [
-      `Filters applied. No filter was set, so all respondents are included. Respondents analysed: ${rows.length}.`,
+      `The analysis includes all ${rows.length} eligible responses.`,
     ], [
       ...quality.lines,
-      "Only respondents with both values are used in paired tests.",
+
       `Groups under ${CAUTION_SIZE} respondents should be read with caution.`,
-      `Groups under ${PRIVACY_SIZE} respondents are hidden in group breakdowns of open-text themes to protect privacy.`,
+      ...(themeBlocks.length ? [`Theme breakdowns omit groups of fewer than ${PRIVACY_SIZE} participants to protect privacy.`] : []),
       "Results reflect only the respondents in scope.",
       "This report describes differences and associations, not causes.",
     ]),
   ].filter((item): item is GeneralSection => Boolean(item));
 
-  if (!comparisons.length && comparisonNote.length) {
-    const target = sections.find(item => item.number === "6");
-    if (target) target.intro = [...new Set([...target.intro, ...comparisonNote])];
-  } else if (comparisonNote.length) {
-    const target = sections.find(item => item.number === "6");
-    if (target) target.outro.push(...comparisonNote);
-  }
+  // Preserve stable section IDs for narrative validation while numbering visible sections consecutively.
+  sections.forEach((item, index) => {
+    item.title = item.title.replace(/^\d+\./, `${index + 3}.`);
+  });
 
-  const appendixRows = variables.map(variable => [variable.question, variable.fieldType ? variable.fieldType.charAt(0).toUpperCase() + variable.fieldType.slice(1) : "", TYPE_LABELS[variable.type], dataset.forms.find(form => form.id === variable.formId)?.title || ""]);
+  const appendixRows = variables.map(variable => [variable.label, variable.fieldType ? variable.fieldType.charAt(0).toUpperCase() + variable.fieldType.slice(1) : "", TYPE_LABELS[variable.type]]);
 
   const findings = strongest.map(item => item.summary);
-  while (findings.length < 3 && findings.length < allBlocks.length) findings.push(allBlocks[findings.length].summary);
-
-  const conclusions = strongest.map(item => item.summary);
-  const recommendations = [...new Set(strongest.slice(0, 3).map(item => `Review the result for “${item.title.replace(/^Table \d+\.\s*/, "")}” with the programme team and decide whether follow-up is needed. The result describes the respondents analysed and does not establish a cause.`))];
+  const conclusions = analytical.length
+    ? strongest.map(item => {
+      const result = item.summary.match(/The (?:association|difference|change) is .*$/)?.[0];
+      return result ? `${item.table.title} — ${result}` : item.summary;
+    })
+    : findings.slice(0, 1);
+  const recommendations = [
+    ...(paired.length ? ["Track the same participants at the next assessment and compare their changes with the matched results reported here."] : []),
+    ...(comparisons.length ? ["Compare the observed group differences with a threshold for practical importance before changing programme delivery."] : []),
+    ...(correlations.length ? ["Check whether the observed relationships persist in an independent sample before using them for prediction."] : []),
+    ...(quality.missing ? ["Check which questions participants skipped most often and test their wording before the next round."] : []),
+    ...(!analytical.length && profile.length ? ["Compare the participant profile with the intended population to identify groups that may need additional outreach."] : []),
+  ];
 
   const periodStart = dates[0]?.slice(0, 10) || "Not recorded";
   const periodEnd = dates[dates.length - 1]?.slice(0, 10) || "Not recorded";
   const purpose = [
-    dataset.surveyDescription?.trim() ? `${dataset.surveyName}: ${dataset.surveyDescription.trim()}` : `This report summarises responses to ${titleSource}.`,
-    `Data were collected from ${periodStart} to ${periodEnd}.`,
-    `${rows.length} ${rows.length === 1 ? "respondent" : "respondents"} answered.`,
+    selectedLabels.length ? `The analysis examines ${selectedLabels.join(", ")} among survey participants.` : "The analysis describes the distribution of responses among survey participants.",
+    !dates.length ? "Collection dates were unavailable." : periodStart === periodEnd ? `Responses were collected on ${periodStart}.` : `Responses were collected from ${periodStart} to ${periodEnd}.`,
     "The number of people invited was not recorded, so the response rate cannot be calculated.",
-    selectedLabels.length ? `Variables chosen for comparison: ${selectedLabels.join(", ")}.` : "",
   ].filter(Boolean).join(" ");
 
   const fallback: Record<string, string> = {};
@@ -1188,8 +1186,8 @@ export function analyzeGeneral(
 
   return {
     details: {
-      title: `${titleSource}: Statistical Report`,
-      surveyName: dataset.surveyName,
+      title: paired.length ? "Survey Findings and Change Over Time" : comparisons.length ? "Survey Findings and Group Comparisons" : "Survey Findings",
+      surveyName: "Survey Findings",
       preparedBy: "See Through",
       preparedDate: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
       respondents: rows.length,
@@ -1200,13 +1198,18 @@ export function analyzeGeneral(
     brief: dataset.brief || { outcomeKeys: [], compareWithKeys: [] },
     plan,
     executive: {
-      respondents: `Who was surveyed and how many responded: respondents to ${titleSource}; ${rows.length} ${rows.length === 1 ? "respondent" : "respondents"}.`,
+      respondents: `The analysis includes ${rows.length} ${rows.length === 1 ? "respondent" : "respondents"}.`,
       findings,
-      dataQuality: `Data quality: ${rows.length} respondents analysed; ${quality.missing} missing answers; ${quality.duplicates} duplicate IDs; ${quality.outOfRange} rating answers outside 1 to 5.`,
+      dataQuality: quality.lines.filter(line => !line.startsWith("Duplicate IDs: no")).join(" "),
     },
     background: {
       purpose,
-      methods: "Statistical methods used: counts and percentages with 95% confidence intervals (Wilson method); mean, standard deviation, median and quartiles for continuous variables; Welch t-test for two groups and one-way ANOVA for three or more; chi-square test and Cramér’s V for two categorical variables; paired t-test for before and after; Pearson and Spearman correlation; the non-parametric counterparts (Mann-Whitney U, Kruskal-Wallis, Wilcoxon signed-rank, sign test, Fisher’s exact test) alongside the parametric tests, with the non-parametric result reported when data are skewed, ordinal or groups are small; Cronbach’s alpha for scales. Significance level: 0.05. A statistically significant result does not prove a cause.",
+      methods: [
+        ofType("categorical").length ? "Percentages use valid responses to each question. The tables give 95% Wilson confidence intervals for proportions." : "",
+        continuousVariables.length ? "Means and standard deviations describe the centre and spread of numeric responses." : "",
+        paired.length ? "Changes are calculated only for participants with observations at both time points." : "",
+        comparisons.length || paired.length || correlations.length ? "The significance threshold was 0.05. Associations alone cannot establish causation." : "",
+      ].filter(Boolean).join(" "),
     },
     sections,
     conclusions: conclusions.length ? conclusions : ["There were not enough answered questions to draw conclusions."],
@@ -1214,7 +1217,7 @@ export function analyzeGeneral(
     appendix: {
       title: "Questionnaire and variable list",
       description: "Question text, field type and the variable type used in this report.",
-      headers: ["Question", "Field type", "Variable type", "Form"],
+      headers: ["Question", "Field type", "Variable type"],
       rows: appendixRows,
     },
     fallback,

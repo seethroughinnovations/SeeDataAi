@@ -26,7 +26,7 @@ import { CHART_DISPLAY, renderReportChartPng } from "@/lib/export/chart-image";
 import type { GeneralBlock, GeneralReport, ReportChart, ReportTable } from "@/lib/types";
 import { readableText, withReadableNames } from "@/lib/reports/display-names";
 
-const NAVY = "000000";
+const NAVY = "183A56";
 const INK = "000000";
 const MUTED = "404040";
 const LINE = "BFBFBF";
@@ -285,7 +285,7 @@ function resultBlock(block: GeneralBlock, chartIndex: () => number, images: Map<
     ...(block.table.description ? [para(block.table.description, { italics: true, size: SIZE.secondary, color: MUTED, after: 100, keepNext: true })] : []),
     wordTable(block.table),
     ...block.notes.map((note, index) => para(note, { size: SIZE.body, before: index === 0 ? 120 : 0, after: 80, keepNext: true })),
-    labeled("Summary:", block.summary),
+    para(block.summary, { before: 120, after: 160 }),
   ];
   (block.extraTables || []).forEach((table, index) => {
     children.push(heading(table.title, HeadingLevel.HEADING_3));
@@ -342,18 +342,18 @@ export async function buildGeneralDocx(source: GeneralReport, options: { native?
     para(`Prepared by ${d.preparedBy} · ${d.preparedDate} · Respondents: ${d.respondents}`, { size: SIZE.secondary, color: MUTED, after: 240 }),
     ...(native ? [
       new Paragraph({ spacing: { before: 120, after: 120, line: LINE_HEIGHT }, keepNext: true, children: [run("Contents", { bold: true, size: SIZE.section, color: NAVY, font: HEADING_FONT })] }),
-      new TableOfContents("Contents", { hyperlink: true, headingStyleRange: "1-2" }),
+      new TableOfContents("Contents", { hyperlink: true, headingStyleRange: "1-1", tabLeader: "none" }),
       new Paragraph({ spacing: { after: 200, line: LINE_HEIGHT }, children: [] }),
     ] : []),
 
     heading("1. Executive summary"),
-    para(report.executive.respondents, { bullet: true, after: 80 }),
-    ...report.executive.findings.map((finding, index) => para(`Main finding ${index + 1}: ${finding}`, { bullet: true, after: 80 })),
-    para(report.executive.dataQuality, { bullet: true, after: 80 }),
+    para(report.executive.respondents, { after: 80 }),
+    ...report.executive.findings.map(finding => para(finding, { bullet: true, after: 80 })),
+    para(report.executive.dataQuality, { italics: true, after: 80 }),
 
     heading("2. Background and method"),
     para(report.background.purpose),
-    para(report.background.methods),
+    ...(report.background.methods ? [para(report.background.methods)] : []),
   ];
 
   for (const section of report.sections) {
@@ -364,8 +364,9 @@ export async function buildGeneralDocx(source: GeneralReport, options: { native?
   }
 
   children.push(
-    heading("12. Conclusions and recommendations"),
+    heading(`${report.sections.length + 3}. Conclusions and recommendations`),
     ...report.conclusions.map(item => para(item, { bullet: true, after: 80 })),
+    ...(report.recommendations.length ? [heading("Recommended actions", HeadingLevel.HEADING_3)] : []),
     ...report.recommendations.map(item => para(item, { bullet: true, after: 80 })),
     heading("Appendix: questionnaire and variable list"),
     wordTable(report.appendix),

@@ -302,7 +302,6 @@ function drawCartesian(ctx: CanvasRenderingContext2D, chart: ReportChart, top: n
         const h = Math.abs(yOf(value) - zeroY);
         const barTop = value >= 0 ? yOf(value) : zeroY;
         ctx.fillStyle = palette[(grouped ? s : i) % palette.length];
-        if (grayscale && !grouped) ctx.fillStyle = "#404040";
         const radius = Math.min(8, barWidth / 2, Math.max(h, 1) / 2);
         if (Math.abs(value) < 1e-9) {
           roundRect(ctx, x, zeroY - 5, barWidth, 5, 2);
@@ -496,7 +495,7 @@ function drawHorizontal(ctx: CanvasRenderingContext2D, chart: ReportChart, top: 
     series.forEach((item, s) => {
       const value = item.values[i] ?? 0;
       const y = center - groupHeight / 2 + s * barHeight;
-      ctx.fillStyle = series.length > 1 ? colors[s] : `#${GENERAL_PALETTE[0]}`;
+      ctx.fillStyle = series.length > 1 ? colors[s] : `#${GENERAL_PALETTE[i % GENERAL_PALETTE.length]}`;
       ctx.fillRect(left, y + 1, Math.max(0, xOf(value) - left), Math.max(1, barHeight - 2));
       ctx.fillStyle = "#000000";
       ctx.font = "600 13px Calibri, Segoe UI, sans-serif";

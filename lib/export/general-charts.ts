@@ -1,7 +1,7 @@
 import type { ReportChart } from "@/lib/types";
 
-export const GENERAL_PALETTE = ["262626", "595959", "8C8C8C", "BFBFBF", "404040", "A6A6A6", "D9D9D9"];
-export const AGREEMENT_PALETTE = ["262626", "595959", "A6A6A6", "CFCFCF", "E6E6E6"];
+export const GENERAL_PALETTE = ["245789", "087F79", "C16A23", "7654A3", "B34464", "3980A5", "667839"];
+export const AGREEMENT_PALETTE = ["A43840", "E99559", "D3DCE3", "57B4A6", "096963"];
 
 export function isGeneralChart(chart: ReportChart) {
   return ["hbar", "stackedbar", "groupedhbar", "histogram", "scatter", "heatmap", "generalbar", "generalgrouped"].includes(chart.type.toLowerCase());
@@ -11,12 +11,8 @@ export function generalSeriesColors(chart: ReportChart, count: number) {
   const type = chart.type.toLowerCase();
   const agreement = type === "stackedbar" && /agreement/i.test(chart.title) && count === 5;
   if (agreement) return AGREEMENT_PALETTE;
-  if (type === "stackedbar") {
-    const palette = ["262626", "737373", "B3B3B3", "404040", "8C8C8C", "D9D9D9", "595959", "A6A6A6", "1A1A1A", "C9C9C9"];
-    return Array.from({ length: count }, (_, i) => palette[i % palette.length]);
-  }
-  if (count > 1 && (chart.series?.length || 0) > 1) return Array.from({ length: count }, (_, i) => GENERAL_PALETTE[i % GENERAL_PALETTE.length]);
-  return Array.from({ length: count }, () => GENERAL_PALETTE[0]);
+  return Array.from({ length: count }, (_, i) => GENERAL_PALETTE[i % GENERAL_PALETTE.length]);
+
 }
 
 const esc = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -130,15 +126,15 @@ export function generalChartPlot(chart: ReportChart): { body: string; legend: st
   const categoryXml = `<c:cat>${strLit(categories)}</c:cat>`;
   const sers = series.map((item, i) => {
     const color = series.length > 1 ? colors[i] : GENERAL_PALETTE[0];
-    const points = series.length === 1 && !horizontal
-      ? ""
+    const points = series.length === 1 && type !== "histogram"
+      ? item.values.map((_, j) => `<c:dPt><c:idx val="${j}"/><c:spPr>${fill(GENERAL_PALETTE[j % GENERAL_PALETTE.length])}</c:spPr></c:dPt>`).join("")
       : "";
     const hasErrors = item.errors?.some(value => value && Number.isFinite(value));
     const dataLabels = stacked
       ? stackedLabels(item.values, color, i, series)
       : series.length > 1 || hasErrors ? "" : labels(percent ? "0.0&quot;%&quot;" : type === "histogram" || type === "generalbar" ? "0" : "0.0");
     const outline = stacked ? `<a:ln w="6350">${fill("404040")}</a:ln>` : "";
-    return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${esc(item.name)}</c:v></c:tx><c:spPr>${fill(color)}${outline}${points}</c:spPr><c:invertIfNegative val="0"/>${dataLabels}${errorBars(item.errors)}${categoryXml}<c:val>${numLit(item.values)}</c:val></c:ser>`;
+    return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${esc(item.name)}</c:v></c:tx><c:spPr>${fill(color)}${outline}</c:spPr><c:invertIfNegative val="0"/>${points}${dataLabels}${errorBars(item.errors)}${categoryXml}<c:val>${numLit(item.values)}</c:val></c:ser>`;
   }).join("");
 
   const values = series.flatMap(item => item.values.map((value, i) => value + Math.abs(item.errors?.[i] || 0)));

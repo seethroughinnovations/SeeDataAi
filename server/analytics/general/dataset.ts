@@ -138,7 +138,7 @@ export function collectRows(dataset: GeneralDataset): GeneralRow[] {
 
 export function buildVariables(dataset: GeneralDataset, rows: GeneralRow[], importedForms: Set<string>): GeneralVariable[] {
   const variables: GeneralVariable[] = [];
-  const multiple = dataset.forms.length > 1;
+  const labels = dataset.forms.flatMap(form => form.fields.filter(field => !field.hidden).map(field => field.label));
   for (const form of dataset.forms) {
     for (const field of form.fields) {
       if (field.hidden) continue;
@@ -161,7 +161,7 @@ export function buildVariables(dataset: GeneralDataset, rows: GeneralRow[], impo
       variables.push({
         key: `${form.id}:${field.id}`,
         formId: form.id,
-        label: multiple ? `${form.title}: ${field.label}` : field.label,
+        label: labels.indexOf(field.label) !== labels.lastIndexOf(field.label) ? `${field.label} (sample ${dataset.forms.indexOf(form) + 1})` : field.label,
         question: field.label,
         fieldType: field.type,
         type,

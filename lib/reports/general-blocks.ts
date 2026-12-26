@@ -15,7 +15,7 @@ export function generalDocumentBlocks(source: GeneralReport): DocumentBlock[] {
       id: crypto.randomUUID(),
       type: "text",
       title: "1. Executive summary",
-      text: [report.executive.respondents, ...report.executive.findings.map((item, index) => `Main finding ${index + 1}: ${item}`), report.executive.dataQuality].join("\n"),
+      text: [report.executive.respondents, ...report.executive.findings, report.executive.dataQuality].join("\n"),
       style: "heading",
     },
     { id: crypto.randomUUID(), type: "text", title: "2. Background and method", text: [report.background.purpose, report.background.methods].join("\n\n"), style: "heading" },
@@ -62,7 +62,7 @@ export function generalDocumentBlocks(source: GeneralReport): DocumentBlock[] {
     if (section.outro.length) blocks.push({ id: crypto.randomUUID(), type: "text", title: section.title, text: section.outro.join("\n") });
   }
   blocks.push(
-    { id: crypto.randomUUID(), type: "text", title: "12. Conclusions and recommendations", text: [...report.conclusions, ...report.recommendations].join("\n"), style: "heading" },
+    { id: crypto.randomUUID(), type: "text", title: `${report.sections.length + 3}. Conclusions and recommendations`, text: [...report.conclusions, ...report.recommendations].join("\n"), style: "heading" },
     { id: crypto.randomUUID(), type: "table", title: "Appendix: questionnaire and variable list", text: report.appendix.description, headers: report.appendix.headers, rows: report.appendix.rows },
   );
   return blocks;

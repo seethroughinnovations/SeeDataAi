@@ -56,7 +56,6 @@ export function readableText(text: string) {
     : text;
   return named
     .replace(/: statistical report\b/g, ": Statistical Report")
-    .replace(/(?<![\d-])(-?\d+(?:\.\d+)?%?) to (-?\d+(?:\.\d+)?%?)(?![\d-])/g, "$1–$2")
     .replace(/([<>≤≥]) (?=\d)/g, "$1\u00a0")
     .replace(/(\d) \((?=\d)/g, "$1\u00a0(");
 }
