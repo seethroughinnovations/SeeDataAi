@@ -1,6 +1,6 @@
 import type { ReportChart } from "@/lib/types";
 import { axisDomain, renderReportChartPng, seriesOf } from "@/lib/export/chart-image";
-import { generalChartPlot } from "@/lib/export/general-charts";
+import { generalChartPlot, generalChartSize, isGeneralChart } from "@/lib/export/general-charts";
 
 /**
  * Native (editable) Word charts. The `docx` library cannot emit chart parts, so
@@ -19,8 +19,8 @@ export const chartToken = (index: number) => `CHARTPLACEHOLDER${index}X`;
 
 const esc = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const fill = (color: string) => `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill>`;
-const text = (size: number, color: string, bold = false) =>
-  `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${size}" b="${bold ? 1 : 0}">${fill(color)}<a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
+const text = (size: number, color: string, bold = false, font = "Calibri") =>
+  `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${size}" b="${bold ? 1 : 0}">${fill(color)}<a:latin typeface="${font}"/></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
 
 const strLit = (items: string[]) =>
   `<c:strLit><c:ptCount val="${items.length}"/>${items.map((item, i) => `<c:pt idx="${i}"><c:v>${esc(item)}</c:v></c:pt>`).join("")}</c:strLit>`;
@@ -80,12 +80,16 @@ function plot(chart: ReportChart) {
 }
 
 function chartXml(chart: ReportChart) {
-  const { body, legend } = generalChartPlot(chart) ?? plot(chart);
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart><c:autoTitleDeleted val="1"/><c:plotArea><c:layout/>${body}<c:spPr><a:noFill/></c:spPr></c:plotArea>${legend ? `<c:legend><c:legendPos val="${legend}"/><c:overlay val="0"/>${text(900, generalChartPlot(chart) ? "000000" : INK)}</c:legend>` : ""}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart><c:spPr>${fill("FFFFFF")}<a:ln><a:noFill/></a:ln></c:spPr><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr><a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr></c:chartSpace>`;
+  const general = generalChartPlot(chart);
+  const { body, legend } = general ?? plot(chart);
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart><c:autoTitleDeleted val="1"/><c:plotArea><c:layout/>${body}<c:spPr><a:noFill/></c:spPr></c:plotArea>${legend ? `<c:legend><c:legendPos val="${legend}"/><c:overlay val="0"/>${text(900, general ? "435B6E" : INK, false, general ? "Arial" : "Calibri")}</c:legend>` : ""}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart><c:spPr>${fill("FFFFFF")}<a:ln><a:noFill/></a:ln></c:spPr><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr><a:latin typeface="${general ? "Arial" : "Calibri"}"/></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr></c:chartSpace>`;
 }
 
-function drawing(rid: string, id: number, name: string, description: string) {
-  return `<w:p><w:pPr><w:keepNext/><w:spacing w:before="120" w:after="40"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${EMU_W}" cy="${EMU_H}"/><wp:docPr id="${id}" name="${esc(name)}" descr="${esc(description)}"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${rid}"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+function drawing(rid: string, id: number, name: string, description: string, chart: ReportChart) {
+  const size = isGeneralChart(chart) ? generalChartSize(chart) : null;
+  const width = size ? size.width * 9525 : EMU_W;
+  const height = size ? size.height * 9525 : EMU_H;
+  return `<w:p><w:pPr><w:keepNext/><w:spacing w:before="120" w:after="40"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${width}" cy="${height}"/><wp:docPr id="${id}" name="${esc(name)}" descr="${esc(description)}"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${rid}"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
 }
 
 function imageDrawing(rid: string, id: number, name: string, description: string) {
@@ -122,7 +126,7 @@ export async function embedNativeCharts(blob: Blob, charts: ReportChart[]): Prom
     zip.file(`word/charts/chart${n}.xml`, chartXml(chart));
     relItems += `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="charts/chart${n}.xml"/>`;
     typeItems += `<Override PartName="/word/charts/chart${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`;
-    documentXml = documentXml.replace(pattern, () => drawing(rid, 9000 + n, chart.title, chart.subtitle || chart.title));
+    documentXml = documentXml.replace(pattern, () => drawing(rid, 9000 + n, chart.title, chart.subtitle || chart.title, chart));
   }
 
   rels = rels.replace("</Relationships>", `${relItems}</Relationships>`);

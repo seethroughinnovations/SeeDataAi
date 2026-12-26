@@ -196,7 +196,7 @@ async function openSqlite(): Promise<Database> {
 }
 
 async function initialize(): Promise<Database> {
-  const d1 = await cloudflareDatabase();
+  const d1 = process.env.NODE_ENV === "production" ? await cloudflareDatabase() : undefined;
   if (d1) {
     const database = d1Database(d1);
     let schemaReady = false;

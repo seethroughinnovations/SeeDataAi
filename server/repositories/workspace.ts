@@ -13,7 +13,7 @@ export async function workspace(): Promise<Workspace> {
     ...row, fields: JSON.parse(String(row.fields)),
   })) as unknown as DataSource[];
   const reports: Record<string, Report> = {};
-  for (const row of await database.prepare("SELECT * FROM reports").all()) {
+  for (const row of await database.prepare("SELECT * FROM reports WHERE instr(id, '@') = 0").all()) {
     reports[String(row.id)] = { ...row, data: JSON.parse(String(row.data)) } as unknown as Report;
   }
   const counts: Record<string, number> = {};

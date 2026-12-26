@@ -1,3 +1,4 @@
+import { reportTypes } from "@/lib/types/reports";
 import {
   AlignmentType,
   BorderStyle,
@@ -21,33 +22,38 @@ import {
   VerticalAlign,
   WidthType,
 } from "docx";
+import { generalChartSize } from "./general-charts";
 import { chartToken, embedNativeCharts } from "@/lib/export/docx-charts";
-import { CHART_DISPLAY, renderReportChartPng } from "@/lib/export/chart-image";
+import { renderReportChartPng } from "@/lib/export/chart-image";
 import type { GeneralBlock, GeneralReport, ReportChart, ReportTable } from "@/lib/types";
 import { readableText, withReadableNames } from "@/lib/reports/display-names";
 
 const NAVY = "183A56";
-const INK = "000000";
-const MUTED = "404040";
-const LINE = "BFBFBF";
-const ALT_FILL = "F2F2F2";
-const PAGE_WIDTH = 9638;
-const FONT = "Calibri";
-const HEADING_FONT = "Georgia";
+const ACCENT = "00786F";
+const INK = "172B3E";
+const MUTED = "495F73";
+const LINE = "CFDDE5";
+const ALT_FILL = "F1F6FA";
+// A4 portrait with 20 mm margins. Word dimensions are in twentieths of a point.
+const MARGIN = 1134;
+const A4 = { width: 11906, height: 16838 };
+const PAGE_WIDTH = A4.width - 2 * MARGIN;
+const FONT = "Arial";
+const HEADING_FONT = FONT;
 
 /** Shared text sizes, in half-points, and paragraph spacing, in twips. */
 const SIZE = {
-  title: 40,
-  section: 32,
+  title: 48,
+  section: 34,
   tableTitle: 24,
   body: 22,
   secondary: 20,
-  table: 18,
-  caption: 18,
+  table: 20,
+  caption: 19,
   running: 16,
 };
-const LINE_HEIGHT = 276;
-const BODY_AFTER = 140;
+const LINE_HEIGHT = 288;
+const BODY_AFTER = 160;
 
 type DocChild = Paragraph | Table | TableOfContents;
 
@@ -62,6 +68,7 @@ function run(text: string, options: { bold?: boolean; italics?: boolean; size?: 
 function para(text: string, options: { bold?: boolean; italics?: boolean; size?: number; color?: string; after?: number; before?: number; align?: (typeof AlignmentType)[keyof typeof AlignmentType]; bullet?: boolean; keepNext?: boolean } = {}) {
   return new Paragraph({
     spacing: { before: options.before ?? 0, after: options.after ?? BODY_AFTER, line: LINE_HEIGHT },
+    widowControl: true,
     alignment: options.align,
     keepNext: options.keepNext,
     ...(options.bullet ? { bullet: { level: 0 } } : {}),
@@ -70,7 +77,14 @@ function para(text: string, options: { bold?: boolean; italics?: boolean; size?:
 }
 
 function heading(text: string, level: (typeof HeadingLevel)[keyof typeof HeadingLevel] = HeadingLevel.HEADING_1) {
-  return new Paragraph({ heading: level, keepNext: true, children: [new TextRun({ text, font: HEADING_FONT })] });
+  const prefix = text.match(/^(?:Table )?\d+\.\s+/)?.[0] ?? "";
+  return new Paragraph({
+    heading: level, keepNext: true, keepLines: true,
+    children: [
+      ...(prefix ? [new TextRun({ text: prefix, color: ACCENT, font: HEADING_FONT })] : []),
+      new TextRun({ text: text.slice(prefix.length), font: HEADING_FONT }),
+    ],
+  });
 }
 
 function labeled(label: string, text: string) {
@@ -80,21 +94,22 @@ function labeled(label: string, text: string) {
   });
 }
 
-function cell(text: string, width: number, options: { header?: boolean; alt?: boolean; bold?: boolean; size: number; keepNext?: boolean; compact?: boolean }) {
+function cell(text: string, width: number, options: { header?: boolean; alt?: boolean; bold?: boolean; size: number; keepNext?: boolean; numeric?: boolean; compact?: boolean }) {
   return new TableCell({
     width: { size: width, type: WidthType.DXA },
     verticalAlign: VerticalAlign.CENTER,
-    shading: { type: ShadingType.CLEAR, fill: options.header ? NAVY : options.alt ? ALT_FILL : "FFFFFF" },
-    margins: { top: 60, bottom: 60, left: options.compact ? 50 : 80, right: options.compact ? 50 : 80 },
+    shading: { type: ShadingType.CLEAR, fill: options.header ? NAVY : options.bold ? "DCF1ED" : options.alt ? ALT_FILL : "FFFFFF" },
+    margins: { top: 85, bottom: 85, left: options.compact ? 50 : 80, right: options.compact ? 50 : 80 },
     children: [new Paragraph({
-      spacing: { after: 0, line: LINE_HEIGHT },
+      alignment: options.numeric ? AlignmentType.RIGHT : AlignmentType.LEFT,
+      spacing: { before: 0, after: 0, line: 252 },
       keepNext: options.header || options.keepNext,
       children: [run(text, { bold: options.header || options.bold, size: options.size, color: options.header ? "FFFFFF" : INK })],
     })],
   });
 }
 
-/** Width in twips needed to show a word without breaking it. Bold Calibri averages about 0.56 em per character. */
+/** Width in twips needed to show a word without breaking it. Bold Arial averages about 0.56 em per character. */
 function textWidth(text: string, size: number, bold: boolean) {
   const points = size / 2;
   let em = 0;
@@ -146,11 +161,13 @@ function columnWidths(table: Pick<ReportTable, "headers" | "rows">, size: number
   return preferred.map((value, i) => Math.floor(minimum[i] + room * (value - minimum[i]) / demand));
 }
 
-function wordTable(table: Pick<ReportTable, "headers" | "rows">) {
+function wordTable(table: Pick<ReportTable, "headers" | "rows">, keepWithSummary = false) {
   const columns = Math.max(table.headers.length, 1);
-  // Every table uses the same text size so the report stays consistent.
-  const size = SIZE.table;
   const compact = columns > 8;
+  const size = compact ? 18 : SIZE.table;
+  const numeric = table.headers.map((_, i) => i > 0 && table.rows.every(row =>
+    /^(?:[<>≤≥+−-]?\s*\d|—|$)/.test((row[i] ?? "").trim())
+  ));
   const widths = columnWidths(table, size);
   const totalRow = (row: string[]) => /^(total|total answered|all respondents|respondents who answered \(base\)|answers in group \(base\)|respondents in group \(base\))$/i.test((row[0] || "").trim());
   return new Table({
@@ -159,10 +176,10 @@ function wordTable(table: Pick<ReportTable, "headers" | "rows">) {
     layout: TableLayoutType.FIXED,
     borders: tableBorders,
     rows: [
-      new TableRow({ tableHeader: true, cantSplit: true, children: table.headers.map((header, i) => cell(header, widths[i], { header: true, size, compact })) }),
+      new TableRow({ tableHeader: true, cantSplit: true, children: table.headers.map((header, i) => cell(header, widths[i], { header: true, size, compact, numeric: numeric[i] })) }),
       ...table.rows.map((row, r) => new TableRow({
         cantSplit: true,
-        children: table.headers.map((_, i) => cell(row[i] ?? "", widths[i], { alt: r % 2 === 1, bold: totalRow(row), size, keepNext: true, compact })),
+        children: table.headers.map((_, i) => cell(row[i] ?? "", widths[i], { alt: r % 2 === 1, bold: totalRow(row), size, keepNext: (table.rows.length <= 6 && (keepWithSummary || r < table.rows.length - 1)) || r === 0 || r === table.rows.length - 2, compact, numeric: numeric[i] })),
       })),
     ],
   });
@@ -244,7 +261,7 @@ function chartBlock(chart: ReportChart, caption: string, index: number, images: 
       new Paragraph({
         alignment: AlignmentType.CENTER,
         spacing: { before: 80, after: 240, line: LINE_HEIGHT },
-        children: [run(caption, { italics: true, size: SIZE.caption, color: MUTED })],
+        children: [run(caption, { size: SIZE.caption, color: MUTED })],
       }),
     ];
   }
@@ -254,7 +271,7 @@ function chartBlock(chart: ReportChart, caption: string, index: number, images: 
       alignment: AlignmentType.CENTER,
       keepNext: true,
       spacing: { before: 120, after: 40 },
-      children: [new ImageRun({ type: "png", data, transformation: CHART_DISPLAY, altText: { name: chart.title, description: chart.subtitle || chart.title, title: chart.title } })],
+      children: [new ImageRun({ type: "png", data, transformation: generalChartSize(chart), altText: { name: chart.title, description: chart.subtitle || chart.title, title: chart.title } })],
     })
     : new Paragraph({ keepNext: true, children: [new TextRun({ text: chartToken(index) })] });
   return [
@@ -262,7 +279,7 @@ function chartBlock(chart: ReportChart, caption: string, index: number, images: 
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { before: 40, after: 240, line: LINE_HEIGHT },
-      children: [run(caption, { italics: true, size: SIZE.caption, color: MUTED })],
+      children: [run(caption, { size: SIZE.caption, color: MUTED })],
     }),
   ];
 }
@@ -283,7 +300,7 @@ function resultBlock(block: GeneralBlock, chartIndex: () => number, images: Map<
   const children: DocChild[] = [
     heading(block.title, HeadingLevel.HEADING_3),
     ...(block.table.description ? [para(block.table.description, { italics: true, size: SIZE.secondary, color: MUTED, after: 100, keepNext: true })] : []),
-    wordTable(block.table),
+    wordTable(block.table, true),
     ...block.notes.map((note, index) => para(note, { size: SIZE.body, before: index === 0 ? 120 : 0, after: 80, keepNext: true })),
     para(block.summary, { before: 120, after: 160 }),
   ];
@@ -308,48 +325,33 @@ function resultBlock(block: GeneralBlock, chartIndex: () => number, images: Map<
   return children;
 }
 
-/** Keeps the title on one line when it fits, and otherwise places "Statistical Report" on its own line. */
-function titleRuns(title: string) {
-  const style = { bold: true, size: SIZE.title, color: NAVY, font: HEADING_FONT };
-  const suffix = ": Statistical Report";
-  // Georgia bold at this size fits about 44 characters across the text area.
-  if (title.endsWith(suffix) && title.length > 44) {
-    return [
-      new TextRun({ ...style, text: title.slice(0, -suffix.length + 1) }),
-      new TextRun({ ...style, text: suffix.slice(2), break: 1 }),
-    ];
-  }
-  return [new TextRun({ ...style, text: title })];
-}
-
 export async function buildGeneralDocx(source: GeneralReport, options: { native?: boolean } = {}) {
   const report = withReadableNames(source);
   const native = options.native ?? true;
   const charts = generalCharts(report);
   const images = native ? null : new Map<ReportChart, Uint8Array>();
-  if (images) for (const chart of charts) images.set(chart, await renderReportChartPng(chart));
+  if (images) for (const chart of charts) images.set(chart, await renderReportChartPng(chart, { forGeneralReport: true }));
   let chartCounter = 0;
   const chartIndex = () => { chartCounter += 1; return chartCounter; };
-  const d = report.details;
+  const d = { ...report.details, title: reportTypes.general };
 
   const children: DocChild[] = [
     new Paragraph({
       heading: HeadingLevel.TITLE,
-      spacing: { before: 0, after: 120, line: 276 },
-      border: { bottom: { style: BorderStyle.SINGLE, size: 18, color: NAVY, space: 6 } },
-      children: titleRuns(d.title),
+      spacing: { before: 0, after: 160, line: 250 },
+      children: [run(d.title, { font: HEADING_FONT, bold: true, size: SIZE.title, color: "000000" })],
     }),
     para(`Prepared by ${d.preparedBy} · ${d.preparedDate} · Respondents: ${d.respondents}`, { size: SIZE.secondary, color: MUTED, after: 240 }),
     ...(native ? [
       new Paragraph({ spacing: { before: 120, after: 120, line: LINE_HEIGHT }, keepNext: true, children: [run("Contents", { bold: true, size: SIZE.section, color: NAVY, font: HEADING_FONT })] }),
       new TableOfContents("Contents", { hyperlink: true, headingStyleRange: "1-1", tabLeader: "none" }),
-      new Paragraph({ spacing: { after: 200, line: LINE_HEIGHT }, children: [] }),
+
     ] : []),
 
     heading("1. Executive summary"),
     para(report.executive.respondents, { after: 80 }),
     ...report.executive.findings.map(finding => para(finding, { bullet: true, after: 80 })),
-    para(report.executive.dataQuality, { italics: true, after: 80 }),
+    para(report.executive.dataQuality, { size: SIZE.secondary, color: MUTED, before: 100, after: 80 }),
 
     heading("2. Background and method"),
     para(report.background.purpose),
@@ -365,7 +367,7 @@ export async function buildGeneralDocx(source: GeneralReport, options: { native?
 
   children.push(
     heading(`${report.sections.length + 3}. Conclusions and recommendations`),
-    ...report.conclusions.map(item => para(item, { bullet: true, after: 80 })),
+    ...report.conclusions.map((item, i) => para(item, { bullet: true, after: 80, keepNext: i === report.conclusions.length - 1 && report.recommendations.length > 0 })),
     ...(report.recommendations.length ? [heading("Recommended actions", HeadingLevel.HEADING_3)] : []),
     ...report.recommendations.map(item => para(item, { bullet: true, after: 80 })),
     heading("Appendix: questionnaire and variable list"),
@@ -377,11 +379,11 @@ export async function buildGeneralDocx(source: GeneralReport, options: { native?
     paragraph: {
       keepNext: true,
       keepLines: true,
-      spacing: { before, after, line: LINE_HEIGHT },
-      ...(border ? { border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: NAVY, space: 4 } } } : {}),
+      spacing: { before, after, line: 260 },
+      ...(border ? { border: { bottom: { style: BorderStyle.SINGLE, size: 5, color: LINE, space: 5 } } } : {}),
     },
   });
-  const page = { size: { width: 11906, height: 16838 }, margin: { top: 1440, right: 1273, bottom: 1440, left: 1273, header: 720, footer: 720 } };
+  const page = { size: A4, margin: { top: MARGIN, right: MARGIN, bottom: MARGIN, left: MARGIN, header: 530, footer: 530 } };
 
   const document = new Document({
     creator: "See Through",
@@ -398,7 +400,7 @@ export async function buildGeneralDocx(source: GeneralReport, options: { native?
       paragraphStyles: [
         { id: "Title", name: "Title", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(SIZE.title, 0, 120) },
         { id: "Heading1", name: "Heading 1", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(SIZE.section, 360, 140, true) },
-        { id: "Heading2", name: "Heading 2", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(SIZE.section, 360, 140, true) },
+        { id: "Heading2", name: "Heading 2", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(28, 300, 120) },
         { id: "Heading3", name: "Heading 3", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(SIZE.tableTitle, 240, 80) },
         { id: "Heading4", name: "Heading 4", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(SIZE.body, 160, 80) },
         { id: "Heading5", name: "Heading 5", basedOn: "Normal", next: "Normal", quickFormat: true, ...h(SIZE.body, 160, 80) },
@@ -416,11 +418,11 @@ export async function buildGeneralDocx(source: GeneralReport, options: { native?
       headers: {
         default: new Header({
           children: [new Paragraph({
-            border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: NAVY, space: 6 } },
+            border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: LINE, space: 6 } },
             tabStops: [{ type: TabStopType.RIGHT, position: PAGE_WIDTH }],
             children: [
-              run("GENERAL SURVEY REPORT", { bold: true, size: SIZE.running, color: NAVY }),
-              new TextRun({ text: `\t${d.title}`, size: SIZE.running, color: MUTED, font: FONT }),
+              new TextRun({ text: reportTypes.general.toUpperCase(), bold: true, size: SIZE.running, color: ACCENT, characterSpacing: 25, font: FONT }),
+              new TextRun({ text: `\t${d.preparedDate}`, size: SIZE.running, color: MUTED, font: FONT }),
             ],
           })],
         }),
@@ -428,9 +430,9 @@ export async function buildGeneralDocx(source: GeneralReport, options: { native?
       footers: {
         default: new Footer({
           children: [new Paragraph({
-            alignment: AlignmentType.CENTER,
+            tabStops: [{ type: TabStopType.RIGHT, position: PAGE_WIDTH }],
             border: { top: { style: BorderStyle.SINGLE, size: 4, color: LINE, space: 8 } },
-            children: [new TextRun({ children: [PageNumber.CURRENT, " / ", PageNumber.TOTAL_PAGES], size: SIZE.running, color: MUTED, font: FONT })],
+            children: [run(d.preparedBy, { bold: true, color: NAVY, size: SIZE.running }), new TextRun({ children: ["\tPage ", PageNumber.CURRENT, " of ", PageNumber.TOTAL_PAGES], size: SIZE.running, color: MUTED, font: FONT })],
           })],
         }),
       },
@@ -443,3 +445,31 @@ export async function buildGeneralDocx(source: GeneralReport, options: { native?
 }
 
 export { downloadDocx } from "@/lib/export/inferential-docx";
+
+/** Word export for the dashboard-style reports in version history. */
+export async function buildDashboardDocx(data: import("@/lib/types").ReportData) {
+  const children: DocChild[] = [
+    heading(data.reportTitle, HeadingLevel.TITLE),
+    para(data.subtitle, { color: MUTED }),
+    para(data.executiveSummary),
+  ];
+  if (data.kpis.length) children.push(wordTable({
+    headers: ["Measure", "Value", "Change", "Context"],
+    rows: data.kpis.map(k => [k.label, k.value, k.delta, k.context]),
+  }));
+  data.charts.forEach((chart, index) => {
+    children.push(heading(chart.title, HeadingLevel.HEADING_2), para(chart.subtitle, { keepNext: true }),
+      new Paragraph({ text: chartToken(index + 1) }), para(chart.insight));
+  });
+  for (const table of data.tables) children.push(heading(table.title, HeadingLevel.HEADING_2),
+    para(table.description, { keepNext: true }), wordTable(table));
+  if (data.keyFindings.length) children.push(heading("Key findings"));
+  for (const item of data.keyFindings) children.push(labeled(item.title, item.detail), para(item.evidence));
+  if (data.recommendations.length) children.push(heading("Recommendations"));
+  for (const item of data.recommendations) children.push(labeled(item.title, item.action),
+    para([item.priority, item.owner, item.expectedImpact].filter(Boolean).join(" · ")));
+  const document = new Document({ sections: [{ properties: { page: {
+    size: A4, margin: { left: MARGIN, right: MARGIN, top: MARGIN, bottom: MARGIN },
+  } }, children }] });
+  return embedNativeCharts(await Packer.toBlob(document), data.charts);
+}

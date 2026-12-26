@@ -4,7 +4,7 @@ import type { ReportChart, ReportTable } from "./charts";
 
 export const reportTypes = {
   descriptive: "Descriptive Statistical Analysis",
-  general: "General Survey Report",
+  general: "Statistical Report",
   inferential: "Inferential Statistical Analysis",
   qualitative: "Qualitative Report",
   quantitative: "Quantitative Report",

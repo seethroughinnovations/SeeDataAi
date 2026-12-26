@@ -1,3 +1,4 @@
+import { reportHistory } from "@/server/repositories/reports";
 import { z } from "zod";
 import { authenticated } from "@/server/auth";
 import { HttpError, fail } from "@/server/errors";
@@ -30,6 +31,7 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
     if (resource === "session") return await handleSession(request, method);
     if (resource === "public" && id) return await handlePublic(request, method, id, action);
     if (!(await authenticated(request))) fail(401, "Sign in to access the workspace.");
+    if (resource === "reports" && id && method === "GET") return json(await reportHistory(id, action));
     if (resource === "workspace" && method === "GET") return await handleWorkspace();
     if (resource === "analytics" && id && method === "GET") return await handleAnalytics(request, id, action);
     if (resource === "documents") {

@@ -1,23 +1,16 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, FileText } from "lucide-react";
-import { buildInferentialDocx, downloadDocx, inferentialDocxName } from "@/lib/export/inferential-docx";
-import { buildGeneralDocx, generalDocxName } from "@/lib/export/general-docx";
+import { ReportLoading } from "./report-history";
+import { buildInferentialDocx } from "@/lib/export/inferential-docx";
+import { buildGeneralDocx } from "@/lib/export/general-docx";
 import type { GeneralReport, InferentialReport } from "@/lib/types";
-import { Button } from "@/components/ui";
 
 function DocxPreview({
-  filename,
   build,
-  blob,
   onBlob,
-  note,
 }: {
-  filename: string;
   build: (native: boolean) => Promise<Blob>;
-  blob?: Blob;
   onBlob: (blob: Blob | undefined) => void;
-  note: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState("Preparing Word report…");
@@ -82,54 +75,36 @@ function DocxPreview({
   }, [preview, status]);
 
   return <section className="docx-preview-shell">
-    <div className="docx-preview-bar no-print">
-      <div>
-        <span className="eyebrow"><FileText size={12} /> Word report</span>
-        <h3>{filename}</h3>
-        <p className="muted">{note}</p>
-      </div>
-      <Button variant="primary" disabled={!blob} onClick={() => blob && downloadDocx(blob, filename)}><Download size={15} /> Download DOCX</Button>
-    </div>
     {error && <p className="error docx-preview-status" role="alert">{error}</p>}
-    {!error && status && <p className="muted docx-preview-status" role="status">{status}</p>}
-    <div className="docx-preview-stage" ref={host} />
+    {!error && status && <ReportLoading title={status} detail="Preparing tables and charts for preview." />}
+    <div className="docx-preview-stage" hidden={!!status || !!error} ref={host} />
   </section>;
 }
 
 export function InferentialDocxPreview({
   report,
-  blob,
   onBlob,
 }: {
   report: InferentialReport;
-  blob?: Blob;
   onBlob: (blob: Blob | undefined) => void;
 }) {
   const build = useCallback((native: boolean) => buildInferentialDocx(report, { native }), [report]);
   return <DocxPreview
-    filename={inferentialDocxName(report)}
     build={build}
-    blob={blob}
     onBlob={onBlob}
-    note="The download contains native, editable Word charts; this preview shows them as images."
   />;
 }
 
 export function GeneralDocxPreview({
   report,
-  blob,
   onBlob,
 }: {
   report: GeneralReport;
-  blob?: Blob;
   onBlob: (blob: Blob | undefined) => void;
 }) {
   const build = useCallback((native: boolean) => buildGeneralDocx(report, { native }), [report]);
   return <DocxPreview
-    filename={generalDocxName(report)}
     build={build}
-    blob={blob}
     onBlob={onBlob}
-    note="The download contains native, editable Word charts; this preview shows them as images. Correlation heat maps are shown as grayscale tables."
   />;
 }

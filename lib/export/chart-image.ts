@@ -1,5 +1,5 @@
 import type { ReportChart } from "@/lib/types";
-import { GENERAL_PALETTE, generalSeriesColors } from "@/lib/export/general-charts";
+import { GENERAL_PALETTE, generalSeriesColors, generalChartSize, isGeneralChart } from "@/lib/export/general-charts";
 
 const PALETTE = ["#1B4F72", "#4F81A8", "#8FB3D0", "#BCD3E4", "#2F6690", "#6C9BBE", "#A9C6DC"];
 const INK = "#1B2838";
@@ -423,7 +423,7 @@ function drawHorizontal(ctx: CanvasRenderingContext2D, chart: ReportChart, top: 
   const max = percent && Math.max(...all, 0) <= 100 ? 100 : Math.max(1, ...all) * 1.12;
   const xOf = (value: number) => left + (Math.max(0, value) / max) * (right - left);
 
-  ctx.font = "400 15px Calibri, Segoe UI, sans-serif";
+  ctx.font = "400 21px Arial, Inter, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   const ticks = percent && max === 100 ? [0, 20, 40, 60, 80, 100] : [0, 0.25, 0.5, 0.75, 1].map(part => Number((part * max).toFixed(2)));
@@ -438,13 +438,13 @@ function drawHorizontal(ctx: CanvasRenderingContext2D, chart: ReportChart, top: 
     ctx.fillText(`${formatTick(tick)}${percent ? "%" : ""}`, x, bottom + 8);
   }
   ctx.fillStyle = "#404040";
-  ctx.font = "500 16px Calibri, Segoe UI, sans-serif";
+  ctx.font = "500 22px Arial, Inter, sans-serif";
   ctx.fillText(chart.metricLabel, (left + right) / 2, bottom + 36);
 
   chart.labels.forEach((label, i) => {
     const center = legendBottom + slot * i + slot / 2;
     ctx.fillStyle = "#000000";
-    ctx.font = "500 16px Calibri, Segoe UI, sans-serif";
+    ctx.font = "500 22px Arial, Inter, sans-serif";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     ctx.fillText(truncate(ctx, label, left - 50), left - 14, center);
@@ -462,7 +462,7 @@ function drawHorizontal(ctx: CanvasRenderingContext2D, chart: ReportChart, top: 
           ctx.strokeRect(cursor, center - barHeight / 2, w, barHeight);
         }
         const label = `${value.toFixed(1)}%`;
-        ctx.font = "600 13px Calibri, Segoe UI, sans-serif";
+        ctx.font = "600 21px Arial, Inter, sans-serif";
         if (value > 0) {
           const hex = parseInt(colors[s].replace("#", ""), 16);
           const light = ((hex >> 16) & 255) * 0.299 + ((hex >> 8) & 255) * 0.587 + (hex & 255) * 0.114;
@@ -471,20 +471,6 @@ function drawHorizontal(ctx: CanvasRenderingContext2D, chart: ReportChart, top: 
           if (w >= textWidth + 6) {
             ctx.textAlign = "center";
             ctx.fillText(label, cursor + w / 2, center);
-          } else {
-            // A narrow segment keeps its label inside the bar, on a background in the segment colour.
-            const before = series.slice(0, s).some(other => (other.values[i] ?? 0) > 0);
-            const after = series.slice(s + 1).some(other => (other.values[i] ?? 0) > 0);
-            const boxWidth = textWidth + 4;
-            let boxLeft = cursor + w / 2 - boxWidth / 2;
-            if (!after) boxLeft = cursor + w - boxWidth - 2;
-            else if (!before) boxLeft = cursor + 2;
-            boxLeft = Math.max(left, Math.min(boxLeft, right - boxWidth));
-            ctx.fillStyle = colors[s];
-            ctx.fillRect(boxLeft, center - 9, boxWidth, 18);
-            ctx.fillStyle = light < 140 ? "#FFFFFF" : "#000000";
-            ctx.textAlign = "center";
-            ctx.fillText(label, boxLeft + boxWidth / 2, center);
           }
         }
         cursor += w;
@@ -498,7 +484,7 @@ function drawHorizontal(ctx: CanvasRenderingContext2D, chart: ReportChart, top: 
       ctx.fillStyle = series.length > 1 ? colors[s] : `#${GENERAL_PALETTE[i % GENERAL_PALETTE.length]}`;
       ctx.fillRect(left, y + 1, Math.max(0, xOf(value) - left), Math.max(1, barHeight - 2));
       ctx.fillStyle = "#000000";
-      ctx.font = "600 13px Calibri, Segoe UI, sans-serif";
+      ctx.font = "600 21px Arial, Inter, sans-serif";
       ctx.textAlign = "left";
       ctx.fillText(`${formatTick(value)}${percent ? "%" : ""}`, xOf(value) + 6, y + barHeight / 2);
     });
@@ -526,7 +512,7 @@ function drawScatter(ctx: CanvasRenderingContext2D, chart: ReportChart, top: num
   ctx.fillRect(left, plotTop, right - left, bottom - plotTop);
   ctx.strokeStyle = "#D9D9D9";
   ctx.fillStyle = "#404040";
-  ctx.font = "400 15px Calibri, Segoe UI, sans-serif";
+  ctx.font = "400 21px Arial, Inter, sans-serif";
   for (let i = 0; i <= 5; i++) {
     const yValue = yMin + ((yMax - yMin) * i) / 5;
     const y = yOf(yValue);
@@ -565,7 +551,7 @@ function drawHeatmap(ctx: CanvasRenderingContext2D, chart: ReportChart, top: num
   const left = 300;
   const topGrid = top + 120;
   const size = Math.min((width - left - 60) / n, (height - topGrid - 40) / n, 110);
-  ctx.font = "500 15px Calibri, Segoe UI, sans-serif";
+  ctx.font = "500 21px Arial, Inter, sans-serif";
   chart.labels.forEach((label, j) => {
     ctx.save();
     ctx.translate(left + j * size + size / 2, topGrid - 10);
@@ -578,7 +564,7 @@ function drawHeatmap(ctx: CanvasRenderingContext2D, chart: ReportChart, top: num
   });
   rows.forEach((row, i) => {
     ctx.fillStyle = "#000000";
-    ctx.font = "500 15px Calibri, Segoe UI, sans-serif";
+    ctx.font = "500 21px Arial, Inter, sans-serif";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     ctx.fillText(truncate(ctx, row.name, left - 40), left - 12, topGrid + i * size + size / 2);
@@ -588,7 +574,7 @@ function drawHeatmap(ctx: CanvasRenderingContext2D, chart: ReportChart, top: num
       ctx.fillStyle = heatColor(value);
       ctx.fillRect(x, y, size - 3, size - 3);
       ctx.fillStyle = Math.abs(value) > 0.55 ? "#FFFFFF" : INK;
-      ctx.font = "600 16px Calibri, Segoe UI, sans-serif";
+      ctx.font = "600 16px Arial, Inter, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(value.toFixed(2), x + (size - 3) / 2, y + (size - 3) / 2);
     });
@@ -610,27 +596,34 @@ function drawGeneralChart(ctx: CanvasRenderingContext2D, chart: ReportChart, top
   return true;
 }
 
-export function renderReportChartCanvas(chart: ReportChart) {
+export function renderReportChartCanvas(chart: ReportChart, options: { forGeneralReport?: boolean } = {}) {
   const canvas = document.createElement("canvas");
-  canvas.width = CHART_PIXELS.width;
-  canvas.height = CHART_PIXELS.height;
+  const general = isGeneralChart(chart);
+  const size = general && options.forGeneralReport ? generalChartSize(chart) : null;
+  canvas.width = size ? size.width * 2 : CHART_PIXELS.width;
+  canvas.height = size ? size.height * 2 : CHART_PIXELS.height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Could not draw the report chart.");
   ctx.imageSmoothingEnabled = true;
-  const general = ["hbar", "stackedbar", "groupedhbar", "histogram", "scatter", "heatmap", "generalbar", "generalgrouped"].includes(chart.type.toLowerCase());
+  if (size) {
+    ctx.fillStyle = CARD;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    drawGeneralChart(ctx, chart, 18, canvas.width, canvas.height);
+    return canvas;
+  }
   drawFrame(ctx, canvas.width, canvas.height, general);
   const top = drawHeading(ctx, chart, canvas.width, general);
   const type = chart.type.toLowerCase();
-  if (drawGeneralChart(ctx, chart, top, canvas.width, canvas.height)) return canvas;
-  if (type === "doughnut" || type === "pie") drawPie(ctx, chart, top, canvas.width, canvas.height, type === "doughnut");
+  if (general) drawGeneralChart(ctx, chart, top, canvas.width, canvas.height);
+  else if (type === "doughnut" || type === "pie") drawPie(ctx, chart, top, canvas.width, canvas.height, type === "doughnut");
   else if (type === "line") drawCartesian(ctx, chart, top, canvas.width, canvas.height, "line");
   else if (type === "groupedbar" || chart.series?.length) drawCartesian(ctx, chart, top, canvas.width, canvas.height, "grouped");
   else drawCartesian(ctx, chart, top, canvas.width, canvas.height, "bar");
   return canvas;
 }
 
-export async function renderReportChartPng(chart: ReportChart) {
-  const canvas = renderReportChartCanvas(chart);
+export async function renderReportChartPng(chart: ReportChart, options: { forGeneralReport?: boolean } = {}) {
+  const canvas = renderReportChartCanvas(chart, options);
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(value => value ? resolve(value) : reject(new Error("Could not export the report chart.")), "image/png");
   });

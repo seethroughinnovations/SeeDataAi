@@ -11,6 +11,7 @@ import { reportDocumentBlocks } from "@/lib/reports/document-blocks";
 import { AiIcon, Button, Tip, toast } from "@/components/ui";
 import { DocumentSidebar } from "@/components/documents/document-sidebar";
 import { GeneralDocxPreview, InferentialDocxPreview } from "@/components/reports/docx-report-preview";
+import { ReportHistory, ReportLoading } from "@/components/reports/report-history";
 import { GeneralSetup } from "@/components/reports/general-setup";
 import { ReportChartView } from "@/components/charts/report-chart";
 import { InferentialSetup } from "@/components/reports/inferential-setup";
@@ -42,7 +43,14 @@ export function ReportView({
   const [saving, setSaving] = useState(false);
   const [docxBlob, setDocxBlob] = useState<Blob>();
   const [setup, setSetup] = useState(false);
-  const report = findReport(reports, scopePrefix, type);
+  const latest = findReport(reports, scopePrefix, type);
+  const [previous, setPrevious] = useState<Report>();
+  const report = previous ?? latest;
+  function selectVersion(version?: Report) {
+    if (version?.id !== previous?.id) setDocxBlob(undefined);
+    setPrevious(version);
+    setSetup(false);
+  }
   const typeLabel = reportTypes[type];
   const inferential = report?.data.inferential;
   const general = report?.data.general;
@@ -58,16 +66,19 @@ export function ReportView({
       setSetup(true);
       return;
     }
+    selectVersion();
     generate(next);
   }
 
   function finishInferential(brief: InferentialBrief) {
     setSetup(false);
+    selectVersion();
     generate("inferential", brief);
   }
 
   function finishGeneral(brief: GeneralBrief) {
     setSetup(false);
+    selectVersion();
     generate("general", undefined, brief);
   }
 
@@ -91,6 +102,9 @@ export function ReportView({
     return <details className="report-section-menu no-print"><Tip label="Section actions"><summary aria-label={`Actions for ${block.title}`}><Ellipsis /></summary></Tip><div><button onClick={() => setSelectedBlock({ ...block, id: crypto.randomUUID() })}>Add to document</button></div></details>;
   }
 
+  if (busy) return <ReportLoading title={`Generating your ${reportTypeShort[type].toLowerCase()} report`}
+    detail={`Analysing ${count.toLocaleString()} ${sourceId ? "rows" : "responses"}. This version will be saved to history automatically.`} />;
+
   const toolbar = (
     <div className="report-toolbar no-print">
       <div className="report-toolbar-main">
@@ -99,13 +113,15 @@ export function ReportView({
           <h2 className="report-toolbar-title">{typeLabel}</h2>
           <p className="muted">
             {report
-              ? <>Saved preview · Generated {new Date(report.generatedAt).toLocaleDateString()} · {report.responseCount} {sourceId ? (report.responseCount === 1 ? "row" : "rows") : (report.responseCount === 1 ? "response" : "responses")} analyzed</>
+              ? <>{previous ? "Previous version" : "Latest version"} · {new Date(report.generatedAt).toLocaleString()} · {report.responseCount} {sourceId ? (report.responseCount === 1 ? "row" : "rows") : (report.responseCount === 1 ? "response" : "responses")} analyzed</>
               : type === "general"
                 ? <>The General report uses all {sourceId ? "rows" : "responses"}. Choose the variables to compare, then generate and save.</>
                 : <>Reports use up to 60 recent {sourceId ? "rows" : "responses"}. Choose a type, then generate and save.</>}
           </p>
         </div>
         <div className="report-action-buttons">
+          {latest && report && <ReportHistory latest={latest} current={report} label={typeLabel} select={selectVersion} />}
+          {previous && <Button onClick={() => selectVersion()}>View latest</Button>}
           {report && <>
             <Button onClick={() => window.print()} disabled={busy || saving}><Printer />Print</Button>
             {inferential && <Button onClick={() => docxBlob && downloadDocx(docxBlob, inferentialDocxName(inferential))} disabled={!docxBlob || busy || saving}><Download />Download DOCX</Button>}
@@ -135,7 +151,7 @@ export function ReportView({
               aria-selected={active}
               className={active ? "active" : ""}
               disabled={busy}
-              onClick={() => { setType(t); setSetup((t === "inferential" || t === "general") && !findReport(reports, scopePrefix, t)); }}
+              onClick={() => { if (t !== type) { setDocxBlob(undefined); selectVersion(); } setType(t); setSetup((t === "inferential" || t === "general") && !findReport(reports, scopePrefix, t)); }}
             >
               <span>{reportTypeShort[t]}</span>
               {saved && <Check className="report-type-saved" aria-label="Saved" />}
@@ -199,7 +215,7 @@ export function ReportView({
     return (
       <div className="stack report-view">
         {toolbar}
-        <GeneralDocxPreview report={data.general} blob={docxBlob} onBlob={onDocxBlob} />
+        <GeneralDocxPreview report={data.general} key={report.id + report.generatedAt} onBlob={onDocxBlob} />
       </div>
     );
   }
@@ -207,7 +223,7 @@ export function ReportView({
     return (
       <div className="stack report-view">
         {toolbar}
-        <InferentialDocxPreview report={data.inferential} blob={docxBlob} onBlob={onDocxBlob} />
+        <InferentialDocxPreview report={data.inferential} key={report.id + report.generatedAt} onBlob={onDocxBlob} />
       </div>
     );
   }

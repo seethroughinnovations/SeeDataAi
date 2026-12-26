@@ -1,3 +1,4 @@
+import { reportTypes } from "@/lib/types/reports";
 import type { DocumentBlock, GeneralReport } from "@/lib/types";
 import { withReadableNames } from "./display-names";
 
@@ -7,7 +8,7 @@ export function generalDocumentBlocks(source: GeneralReport): DocumentBlock[] {
     {
       id: crypto.randomUUID(),
       type: "text",
-      title: report.details.title,
+      title: reportTypes.general,
       text: `Prepared by ${report.details.preparedBy} · ${report.details.preparedDate} · Respondents: ${report.details.respondents}`,
       style: "heading",
     },

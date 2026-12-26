@@ -1,3 +1,4 @@
+import { reportTypes } from "@/lib/types/reports";
 import type { GeneralBlock, GeneralCalculationPlan, GeneralPlannedAnalysis, GeneralReport, GeneralSection, ReportChart } from "@/lib/types";
 import { readableName } from "@/lib/reports/display-names";
 import { median, mean, sd } from "@/server/analytics/stats/descriptive";
@@ -1186,7 +1187,7 @@ export function analyzeGeneral(
 
   return {
     details: {
-      title: paired.length ? "Survey Findings and Change Over Time" : comparisons.length ? "Survey Findings and Group Comparisons" : "Survey Findings",
+      title: reportTypes.general,
       surveyName: "Survey Findings",
       preparedBy: "See Through",
       preparedDate: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
