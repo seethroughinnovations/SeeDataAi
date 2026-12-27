@@ -1,0 +1,124 @@
+/* Shared controls and workspace layout */
+@media screen {
+  :root {
+    --page-gutter: clamp(20px, 2.7vw, 48px);
+    --shadow-xs: 0 1px 2px rgb(16 24 40 / 5%);
+  }
+  :is(button, a, select, input, textarea, summary):focus-visible { outline-color: var(--primary); }
+  .brand { gap: 10px; }
+  .brand strong { font: 600 20px/1.25 "DM Sans", sans-serif; letter-spacing: -.045em; }
+  .brand .brand-icon { width: 32px; height: 32px; }
+  .brand-row { padding-inline: 22px; min-height: 84px; }
+  .sidebar { background: #fcfcfd; }
+  .sidebar :is(.sidebar-cta,.sidebar-nav,.sidebar-recent,.sidebar-footer) { padding-inline: 16px; }
+  .sidebar-nav.sidebar-list { padding-block: 12px 20px; }
+  .sidebar .survey-link { display: flex; align-items: center; padding: 10px; gap: 10px; color: #414651; font-size: 14px; font-weight: 500; }
+  .sidebar .survey-link svg { width: 19px; height: 19px; flex: none; }
+  .sidebar .sidebar-recent-link { font-size: 13px; font-weight: 400; }
+  .sidebar .sidebar-recent-link svg { width: 17px; height: 17px; }
+  .sidebar .sidebar-recent-heading { font-weight: 600; color: var(--icon-muted); padding-block: 14px 8px; }
+  .sidebar .survey-link[aria-current] { color: var(--primary-hover); background: var(--active); }
+  .sidebar .survey-link[aria-current]:hover { background: var(--active-hover); }
+  .sidebar-footer,.sidebar-recent { border-color: var(--line); }
+  .sidebar-footer { padding-block: 16px; }
+  .btn, .shell .btn { border-radius: 8px; font-weight: 600; box-shadow: var(--shadow-xs), inset 0 -2px 0 #14141408; }
+  .btn.btn-primary:enabled, .btn.btn-accent { box-shadow: var(--shadow-xs), inset 0 1px 0 #ffffff40, inset 0 -2px 0 #14141418; }
+  .btn.btn-secondary:hover { background: var(--canvas); border-color: #b7bec9; }
+  .btn.btn-danger { background: #d92d20; }
+  .btn.btn-danger:hover { background: #b42318; }
+  .btn.btn-success { background: var(--tone-saved); }
+  .error, .login-error, .toast-error { color: #b42318; background: #fef3f2; border-color: #f04438; padding: 10px 12px; font-weight: 500; }
+  .shell:not(.building) .topbar { padding: 20px var(--page-gutter) 0; }
+  .shell:not(.building) .content { padding: 26px var(--page-gutter); }
+  .shell:not(.building) .topbar > :is(.top-head,.page-crumbs,.tabs) { width: 100%; max-width: 1280px; margin-inline: auto; }
+  .shell:not(.building) .topbar-hub { padding-block-start: 34px; }
+  .shell .topbar-hub .top-head { padding-bottom: 26px; }
+  .shell .topbar-hub .top-head h1 { font-size: 30px; letter-spacing: -.04em; margin-bottom: 5px; }
+  .topbar-hub .top-head .muted { font-size: 15px; }
+  .shell .topbar-hub .btn,.shell .sidebar-primary { min-height: 40px; padding-inline: 15px; font-size: 14px; }
+  .shell .tabs button.active { color: var(--primary-hover); border-color: var(--primary); }
+  .shell .tabs button { font-size: 14px; }
+  .shell .panel, .public-card { border-color: #e4e7ec; box-shadow: var(--shadow-xs); }
+  input[type=checkbox], input[type=radio] { accent-color: var(--primary); }
+  .field-label :is(input,textarea):focus, .ai-composer:focus-within, .select-box-trigger:focus-visible {
+    border-color: #333333; box-shadow: var(--focus-halo); outline: none;
+  }
+  .shell .builder-tabs button.selected, .select-box-item[data-selected] { color: var(--primary-hover); background: var(--primary-soft); }
+  .shell .ai-send-btn:enabled,.shell .compose-box button:enabled { background: var(--primary); color: white; }
+  .shell .ai-send-btn:enabled:hover,.shell .compose-box button:enabled:hover { background: var(--primary-hover); }
+  .response-table tbody tr:hover td { background-color: var(--primary-soft); }
+  .dialog { padding: 24px; box-shadow: 0 20px 48px #14141426; }
+  .dialog-head { letter-spacing: -.025em; }
+  .shell .badge-forms, .shell .link-kpi-icon, .doc-card-icon, .shell .empty-icon, .shell .badge-ai {
+    color: var(--primary-hover); background: var(--primary-soft); border-color: var(--active);
+  }
+  .shell .empty-icon svg,.shell .link-kpi-icon svg { color: inherit !important; }
+  .shell .badge-data { background: #eff8ff; color: #175cd3; }
+  .shell .badge-responses { background: #ecfdf3; color: #067647; }
+  .shell .stack.survey-hub { gap: 22px; }
+  .survey-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .survey-toolbar h2 { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-inline-end: auto; }
+  .survey-toolbar h2 span { border: 1px solid var(--active-hover); background: var(--primary-soft); color: var(--primary-hover); border-radius: 14px; font-size: 12px; padding: 2px 8px; }
+  .page-search, .view-switch { background: white; border-radius: 8px; border: 1px solid var(--btn-outline); box-shadow: var(--shadow-xs); min-height: 40px; }
+  .survey-toolbar .page-search { max-width: 300px; }
+  .page-search:focus-within { border-color: var(--primary); box-shadow: var(--focus-halo); }
+  .view-switch { display: flex; padding: 3px; gap: 2px; }
+  .view-switch button { display: grid; place-items: center; width: 35px; border-radius: 5px; color: var(--icon-muted); }
+  .view-switch button:hover { background: var(--subtle); }
+  .view-switch button[aria-pressed=true] { color: var(--primary-hover); background: var(--active); }
+  .shell .resource-card { padding: 20px; gap: 14px; }
+  .shell .resource-card:hover { border-color: #bdbdbd; box-shadow: 0 3px 8px #14141408; }
+  .shell .survey-card { gap: 18px; padding: 24px; }
+  .survey-folder { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--active); color: var(--primary-hover); }
+  .survey-folder svg { fill: color-mix(in srgb,currentColor 16%,transparent); }
+  .survey-card .survey-options { border-color: transparent; color: var(--icon-muted); }
+  .survey-card .card-meta { align-items: start; }
+  .shell .survey-copy .card-title { font-size: 18px; }
+  .survey-copy .card-desc { font-size: 14px; margin-top: 6px; }
+  .shell .survey-card .card-footer { padding-top: 16px; }
+  .survey-stats,.survey-open { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .shell .survey-stats .badge { background: transparent; padding: 0; color: var(--secondary); font-size: 13px; font-weight: 400; }
+  .survey-open { color: var(--primary-hover); font-size: 13px; font-weight: 600; gap: 7px; }
+  .survey-open:hover { text-decoration: underline; }
+  .survey-list { display: grid; gap: 12px; }
+  .survey-list .survey-card { flex-direction: row; align-items: center; padding: 18px; }
+  .survey-list .survey-copy { flex: 1; }
+  .survey-list .survey-card .card-footer { margin: 0; padding: 0; border: 0; gap: 24px; }
+  .survey-list .card-desc { -webkit-line-clamp: 1; }
+  .survey-list .card-meta { align-items: center; }
+  [dir=rtl] .survey-open svg { transform: scaleX(-1); }
+  @container (max-width: 880px) {
+    .survey-list .survey-card .card-footer { flex-direction: column; align-items: end; gap: 10px; }
+  }
+  @container (max-width: 600px) {
+    .survey-toolbar h2 { width: 100%; }
+    .survey-toolbar .page-search { flex: 1; min-width: 0; max-width: none; }
+    .survey-list .survey-card { flex-wrap: wrap; gap: 10px; }
+    .survey-list .survey-folder { display: none; }
+    .survey-list .survey-card .card-footer { width: 100%; flex-direction: row; }
+    .shell .survey-card { padding: 16px; }
+  }
+}
+@media screen and (max-width: 700px) {
+  :root { --page-gutter: 16px; }
+  .shell:not(.building) .topbar-hub { padding-top: 18px; }
+  .shell .topbar-hub .top-head { padding-bottom: 16px; }
+  .shell .topbar-hub .top-head h1 { font-size: 24px; }
+  .shell:not(.building) .content { padding-block: 18px; }
+  .shell .topbar .top-head :is(.muted,h1) { white-space: normal; }
+  .shell .topbar.surveys-header .top-head .muted { display: none; }
+  .topbar-hub .top-head .muted { font-size: 13px; }
+  .shell .topbar .page-create, .page-create input { max-width: 100%; }
+  .view-switch button { width: 39px; }
+  .survey-open { min-height: 34px; }
+  .dialog { padding: 16px; }
+}
+@media screen {
+  .public-page { background: var(--canvas); padding: clamp(12px, 4vw, 40px); }
+  .public-card { padding: clamp(20px, 4vw, 36px); }
+  .public-brand { font: 600 18px "DM Sans", sans-serif; letter-spacing: -.035em; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+  .step-progress i { background: var(--primary); }
+  .public-page .questionnaire h1 { font-size: 24px; line-height: 1.25; }
+  .public-page .questionnaire .muted { font-size: 14px; }
+  .questionnaire .choices label { padding: 6px 0; font-size: 14px; }
+}

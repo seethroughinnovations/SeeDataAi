@@ -1,5 +1,5 @@
 "use client";
-import { ClipboardList, FileSpreadsheet, FileText, FolderClosed, LogOut, Plus, X } from "lucide-react";
+import { Grid01 as ClipboardList, Table as FileSpreadsheet, File02 as FileText, Folder as FolderClosed, LogOut01 as LogOut, Plus, XClose as X } from "@untitledui/icons";
 import type { DataSource, Form } from "@/lib/types";
 import { IconBtn, Tip } from "@/components/ui";
 import { Brand } from "./brand";
