@@ -1,24 +1,28 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import { BarChart } from "@mui/x-charts/BarChart";
 import { LineChart } from "@mui/x-charts/LineChart";
 import { PieChart } from "@mui/x-charts/PieChart";
-import { Activity, Copy, ExternalLink, Eye, MousePointerClick, RefreshCw, Send, Users } from "lucide-react";
+import { Activity, ArrowDown, ArrowUp, ArrowUpDown, Copy, ExternalLink, Eye, MousePointerClick, RefreshCw, Send, Users } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Form, LinkTrackingDashboard } from "@/lib/types";
 import { publicFormPath, publicFormUrl } from "@/lib/routing/routes";
-import { Button, IconBtn, IconLink, SelectBox, chartColors, toast } from "@/components/ui";
+import { Button, IconBtn, IconLink, SelectBox, toast } from "@/components/ui";
 import { formatDay } from "./format";
 import { Kpi } from "./kpi";
 import { ActivityExplorer, ActivityRows } from "./activity-explorer";
 
+// Keep each traffic stage consistent across the line and bar charts.
+const traffic = { views: "#9a9a9a", starts: "#525252", submits: "#111111" };
+const slices = ["#111111", "#929292", "#525252", "#cdcdcd", "#707070", "#333333"];
+
 const theme = createTheme({
-  typography: { fontFamily: "Inter, system-ui, sans-serif" },
+  typography: { htmlFontSize: 14, fontSize: 14, fontFamily: "Inter, system-ui, sans-serif" },
   palette: {
     mode: "light",
     primary: { main: "#111111" },
-    secondary: { main: "#4a4a4a" },
+    secondary: { main: "#525252" },
     text: { primary: "#111111", secondary: "#525252" },
     background: { default: "#ffffff", paper: "#ffffff" },
   },
@@ -30,6 +34,12 @@ const rangeOptions = [
   { value: "90", label: "90 days" },
   { value: "all", label: "All time" },
 ];
+
+const linkColumns = [
+  ["title", "Form"], ["views", "Views"], ["starts", "Starts"], ["submits", "Submits"],
+  ["uniqueVisitors", "Unique"], ["startRate", "Start rate"], ["conversionRate", "Conversion"],
+] as const;
+type LinkSort = typeof linkColumns[number][0];
 
 export function LinkTrackingDashboardView({
   surveyId,
@@ -45,16 +55,20 @@ export function LinkTrackingDashboardView({
   const [loading, setLoading] = useState(true);
   const [showAllActivity, setShowAllActivity] = useState(false);
 
+  const request = useRef(0);
+  const [sort, setSort] = useState<{ key: LinkSort; asc: boolean }>();
   const load = useCallback(async () => {
+    const current = ++request.current;
     setLoading(true); setError("");
     try {
       const query = new URLSearchParams({ range });
       if (formFilter !== "all") query.set("formId", formFilter);
-      setData(await api<LinkTrackingDashboard>(`analytics/${encodeURIComponent(surveyId)}?${query}`));
+      const next = await api<LinkTrackingDashboard>(`analytics/${encodeURIComponent(surveyId)}?${query}`);
+      if (current === request.current) setData(next);
     } catch (e) {
-      setError((e as Error).message);
+      if (current === request.current) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (current === request.current) setLoading(false);
     }
   }, [surveyId, range, formFilter]);
 
@@ -62,10 +76,10 @@ export function LinkTrackingDashboardView({
 
   const seriesLabels = useMemo(() => (data?.series || []).map(point => formatDay(point.date)), [data]);
   const pieDevices = useMemo(() => (data?.devices || []).map((item, index) => ({
-    id: index, value: item.value, label: item.label, color: chartColors[index % chartColors.length],
+    id: index, value: item.value, label: item.label, color: slices[index % slices.length],
   })), [data]);
   const pieReferrers = useMemo(() => (data?.referrers || []).map((item, index) => ({
-    id: index, value: item.value, label: item.label, color: chartColors[(index + 1) % chartColors.length],
+    id: index, value: item.value, label: item.label, color: slices[index % slices.length],
   })), [data]);
 
   async function copyLink(form: Form) {
@@ -73,14 +87,16 @@ export function LinkTrackingDashboardView({
     toast("Form link copied.");
   }
 
-  if (error && !data) {
-    return <div className="panel empty"><h2>Dashboard unavailable</h2><p className="muted" role="alert">{error}</p><Button onClick={() => void load()}>Retry</Button></div>;
-  }
-
   const totals = data?.totals || { views: 0, starts: 0, submits: 0, uniqueVisitors: 0, conversionRate: 0, startRate: 0 };
-  const formRows = data?.forms || forms.map(f => ({
-    formId: f.id, title: f.title, views: 0, starts: 0, submits: 0, uniqueVisitors: 0, conversionRate: 0, startRate: 0,
-  }));
+  const formRows = [...(data?.forms ?? [])];
+  if (sort) {
+    formRows.sort((a, b) => {
+      const delta = sort.key === "title"
+        ? a.title.localeCompare(b.title, undefined, { numeric: true })
+        : a[sort.key] - b[sort.key];
+      return sort.asc ? delta : -delta;
+    });
+  }
   const hasTraffic = totals.views > 0 || totals.starts > 0 || totals.submits > 0;
 
   return (
@@ -109,9 +125,9 @@ export function LinkTrackingDashboardView({
           </div>
         </div>
 
-        {loading && !data ? <div role="status"><div className="loading-bar" aria-hidden><span /></div><p className="muted">Loading dashboard…</p></div> : null}
-        {error ? <p className="error" role="alert">{error}</p> : null}
-
+        {loading ? <div role="status" className="table-placeholder">Loading dashboard…<div className="row-skeleton" aria-hidden="true" /></div>
+          : error ? <p className="error" role="alert">{error} <button className="link" onClick={() => void load()}>Retry</button></p>
+          : <>
         <div className="kpi-grid link-kpi-grid">
           <Kpi label="Link views" value={String(totals.views)} hint={`${totals.uniqueVisitors} unique visitors`} icon={<Eye size={16} />} />
           <Kpi label="Started" value={String(totals.starts)} hint={`${totals.startRate}% of views begin answering`} icon={<MousePointerClick size={16} />} />
@@ -122,8 +138,8 @@ export function LinkTrackingDashboardView({
         {!hasTraffic ? (
           <div className="panel empty">
             <div className="empty-icon"><Activity /></div>
-            <h2>Waiting for real traffic</h2>
-            <p className="muted">Open or share a form link below. Each open, first answer, and submit updates these charts.</p>
+            <h2>No activity in this period</h2>
+            <p className="muted">Try a wider date range or copy a form link below to start collecting responses.</p>
           </div>
         ) : data ? (
           <>
@@ -137,9 +153,9 @@ export function LinkTrackingDashboardView({
                   <LineChart
                     height={280}
                     series={[
-                      { data: data.series.map(p => p.views), label: "Views", color: chartColors[0], curve: "monotoneX", showMark: false },
-                      { data: data.series.map(p => p.starts), label: "Starts", color: chartColors[2], curve: "monotoneX", showMark: false },
-                      { data: data.series.map(p => p.submits), label: "Submits", color: "#7a9a00", curve: "monotoneX", showMark: false },
+                      { id: "views", data: data.series.map(p => p.views), label: "Views", color: traffic.views, curve: "monotoneX", showMark: false },
+                      { id: "starts", data: data.series.map(p => p.starts), label: "Starts", color: traffic.starts, curve: "monotoneX", showMark: false },
+                      { id: "submits", data: data.series.map(p => p.submits), label: "Submits", color: traffic.submits, curve: "monotoneX", showMark: false },
                     ]}
                     xAxis={[{ scaleType: "point", data: seriesLabels }]}
                     yAxis={[{ min: 0, tickMinStep: 1 }]}
@@ -158,9 +174,9 @@ export function LinkTrackingDashboardView({
                   <BarChart
                     height={280}
                     series={[
-                      { data: data.forms.map(f => f.views), label: "Views", color: chartColors[0] },
-                      { data: data.forms.map(f => f.starts), label: "Starts", color: chartColors[2] },
-                      { data: data.forms.map(f => f.submits), label: "Submits", color: "#7a9a00" },
+                      { data: data.forms.map(f => f.views), label: "Views", color: traffic.views },
+                      { data: data.forms.map(f => f.starts), label: "Starts", color: traffic.starts },
+                      { data: data.forms.map(f => f.submits), label: "Submits", color: traffic.submits },
                     ]}
                     xAxis={[{ scaleType: "band", data: data.forms.map(f => f.title.length > 18 ? f.title.slice(0, 16) + "…" : f.title) }]}
                     yAxis={[{ min: 0, tickMinStep: 1 }]}
@@ -230,13 +246,14 @@ export function LinkTrackingDashboardView({
             <table className="link-table">
               <thead>
                 <tr>
-                  <th>Form</th>
-                  <th>Views</th>
-                  <th>Starts</th>
-                  <th>Submits</th>
-                  <th>Unique</th>
-                  <th>Start rate</th>
-                  <th>Conversion</th>
+                  {linkColumns.map(([key, label]) => (
+                    <th key={key} scope="col" aria-sort={sort?.key === key ? (sort.asc ? "ascending" : "descending") : "none"}>
+                      <button onClick={() => setSort({ key, asc: sort?.key === key ? !sort.asc : key === "title" })}>
+                        {label}
+                        {sort?.key !== key ? <ArrowUpDown size={14} /> : sort.asc ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
+                      </button>
+                    </th>
+                  ))}
                   <th>Link</th>
                 </tr>
               </thead>
@@ -297,6 +314,7 @@ export function LinkTrackingDashboardView({
           </div>
         </div>
 
+        </>}
         {showAllActivity ? (
           <ActivityExplorer surveyId={surveyId} forms={forms} onClose={() => { setShowAllActivity(false); void load(); }} />
         ) : null}

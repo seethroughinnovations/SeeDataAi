@@ -16,7 +16,7 @@
   border-radius: 12px;
   border: 1px solid var(--line);
   background: white;
-  box-shadow: 0 12px 32px #0f172a1f;
+  box-shadow: 0 12px 32px #0000001f;
   overflow: hidden;
   transform-origin: bottom right;
 }
@@ -52,7 +52,7 @@
 }
 .toast-close:hover { background: var(--canvas); color: var(--ink); }
 .toast-success { border-color: #d4d4d4; background: #f7f7f7; }
-.toast-error { border-color: #f0c4c0; background: #fff7f6; }
+.toast-error { border-color: #999999; background: #fafafa; }
 .toast-info { border-color: var(--line); background: white; }
 @media (max-width: 720px) {
   .toast-viewport { left: 16px; right: 16px; bottom: 16px; width: auto; }
@@ -69,15 +69,14 @@
   display: flex;
   flex-direction: column;
   flex: none;
-  padding: 12px 24px 0;
+  padding: 8px var(--space-section) 0;
 }
 .shell .topbar-hub {
   justify-content: center;
-  min-height: 80px;
-  padding: 12px 24px;
+  min-height: 64px;
+  padding: 8px var(--space-section);
 }
 .shell .topbar-hub .top-head {
-  height: var(--header-hub-h);
   min-height: var(--header-hub-h);
   padding: 0;
   align-items: center;
@@ -94,7 +93,6 @@
 }
 .shell .crumb-list { flex-wrap: nowrap; overflow: hidden; }
 .shell .topbar:not(.topbar-hub) .top-head {
-  height: var(--header-title-h);
   min-height: var(--header-title-h);
   padding-bottom: 8px;
   align-items: center;
@@ -127,18 +125,16 @@
   align-items: center;
 }
 .shell .topbar .tabs {
-  height: var(--header-tabs-h);
   min-height: var(--header-tabs-h);
   align-items: flex-end;
-  overflow: hidden;
+  overflow-x: auto;
 }
 .shell .topbar-create { border-bottom-color: var(--line); }
 .shell.building .topbar { white-space: normal; overflow: visible; text-overflow: unset; }
 .shell .topbar-hub .page-create { flex-wrap: nowrap; }
-.doc-topbar { min-height: 80px; }
+.doc-topbar { min-height: 64px; }
 .response-table th {
-  height: 52px;
-  max-height: 52px;
+  height: 44px;
   vertical-align: middle;
 }
 .response-table th button {
@@ -154,7 +150,7 @@
   overflow: hidden;
   line-height: 1.35;
   max-height: 2.7em;
-  text-align: left;
+  text-align: start;
 }
 @media (max-width: 1100px) {
   .shell .topbar-hub .top-head,

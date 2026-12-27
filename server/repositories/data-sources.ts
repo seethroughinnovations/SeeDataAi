@@ -52,15 +52,18 @@ export async function dataRows(sourceId: string, limit: number, offset: number) 
   const total = Number((await database.prepare("SELECT COUNT(*) AS count FROM data_rows WHERE sourceId = ?").get(sourceId))?.count);
   return { total, rows: rows.map(parseDataRow) };
 }
-export async function searchDataRows(sourceId: string, limit: number, offset: number, search: string, sort: string, direction: string) {
+export async function searchDataRows(sourceId: string, limit: number, offset: number, search: string, sort: string, direction: string, field = "") {
   const source = await getDataSource(sourceId);
   const database = await db();
   const validField = source.fields.some(field => field.id === sort);
   const order = direction === "asc" ? "ASC" : "DESC";
   const sortExpression = validField ? "json_extract(answers, ?)" : "submittedAt";
   const pattern = "%" + search.replace(/[\\%_]/g, "\\$&") + "%";
-  const where = "sourceId = ? AND (submittedAt LIKE ? ESCAPE '\\' OR answers LIKE ? ESCAPE '\\')";
-  const parameters = [sourceId, pattern, pattern];
+  const scoped = search && source.fields.some(item => item.id === field);
+  const where = scoped
+    ? "sourceId = ? AND json_extract(answers, ?) LIKE ? ESCAPE '\\'"
+    : "sourceId = ? AND (submittedAt LIKE ? ESCAPE '\\' OR answers LIKE ? ESCAPE '\\')";
+  const parameters = scoped ? [sourceId, `$.${JSON.stringify(field)}`, pattern] : [sourceId, pattern, pattern];
   const total = Number((await database.prepare(`SELECT COUNT(*) AS count FROM data_rows WHERE ${where}`).get(...parameters))?.count);
   const sortParameters = validField ? [`$."${sort}"`] : [];
   const rows = await database.prepare(`SELECT * FROM data_rows WHERE ${where} ORDER BY ${sortExpression} ${order}, id DESC LIMIT ? OFFSET ?`)

@@ -61,6 +61,6 @@ export async function handleResponses(request: Request, method: string, id: stri
     const limit = Math.min(200, Math.max(1, Math.floor(Number(url.searchParams.get("limit")) || 50)));
     const offset = Math.max(0, Math.floor(Number(url.searchParams.get("offset")) || 0));
     return json(await repo.searchResponses(id, limit, offset, (url.searchParams.get("search") || "").slice(0, 500),
-      url.searchParams.get("sort") || "submittedAt", url.searchParams.get("direction") || "desc"));
+      url.searchParams.get("sort") || "submittedAt", url.searchParams.get("direction") || "desc", url.searchParams.get("field") || ""));
   }
 }

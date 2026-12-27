@@ -55,7 +55,7 @@ export function SurveyHeader({
   onNewSurvey: () => void;
   onCreateForm: () => void;
 }) {
-  if (hub === "surveys") return <header className="topbar topbar-hub">
+  if (hub === "surveys") return <header className="topbar topbar-hub surveys-header">
     <div className="section-head top-head">
       <div className="top-head-copy">
         <h1>Surveys</h1>

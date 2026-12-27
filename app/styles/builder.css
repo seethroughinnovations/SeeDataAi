@@ -7,7 +7,7 @@
 .builder-tabs button.selected { background:var(--active); color:var(--ink); box-shadow:none; }
 .rule-count { color:var(--secondary); font-size:13px; }
 .builder-grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; }
-.builder-card { background:#fff; border:1px solid var(--line); border-radius:16px; overflow:hidden; box-shadow:0 1px 3px #0f172a0d; }
+.builder-card { background:#fff; border:1px solid var(--line); border-radius:16px; overflow:hidden; box-shadow:0 1px 3px #0000000d; }
 .builder-header { min-height:76px; justify-content:space-between; padding:18px 22px; border-bottom:1px solid var(--line); }
 .builder-header h2,.builder-header h3 { margin:0; font-size:16px; }
 .builder-heading p { margin:4px 0 0; color:var(--secondary); font-size:12px; }

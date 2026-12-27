@@ -22,8 +22,8 @@ export function ReportChartView({ chart, className = "chart" }: { chart: Pick<Re
         : type === "line"
           ? <LineChart data={points}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis /><Tooltip /><Line dataKey="value" stroke={colors[0]} /></LineChart>
           : grouped
-            ? <BarChart data={points}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis /><Tooltip /><Legend />{(chart.series?.length ? chart.series : [{ name: "value", values: chart.values, errors: chart.errors }]).map((series, i) => <Bar key={series.name} dataKey={series.name === "value" && !chart.series?.length ? "value" : series.name} fill={colors[i % colors.length]}>{series.errors && <ErrorBar dataKey={chart.series?.length ? `${series.name}Error` : "error"} width={4} stroke="#334155" />}</Bar>)}</BarChart>
-            : <BarChart data={points}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis /><Tooltip /><Bar dataKey="value" fill={colors[0]}>{chart.errors && <ErrorBar dataKey="error" width={4} stroke="#334155" />}</Bar></BarChart>}
+            ? <BarChart data={points}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis /><Tooltip /><Legend />{(chart.series?.length ? chart.series : [{ name: "value", values: chart.values, errors: chart.errors }]).map((series, i) => <Bar key={series.name} dataKey={series.name === "value" && !chart.series?.length ? "value" : series.name} fill={colors[i % colors.length]}>{series.errors && <ErrorBar dataKey={chart.series?.length ? `${series.name}Error` : "error"} width={4} stroke="#525252" />}</Bar>)}</BarChart>
+            : <BarChart data={points}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis /><Tooltip /><Bar dataKey="value" fill={colors[0]}>{chart.errors && <ErrorBar dataKey="error" width={4} stroke="#525252" />}</Bar></BarChart>}
     </ResponsiveContainer>
   </div>;
 }

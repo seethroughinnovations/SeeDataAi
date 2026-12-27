@@ -1,8 +1,9 @@
 "use client";
 import type { RefObject } from "react";
-import { FolderPlus, Search, SquarePen, Trash2 } from "lucide-react";
+import { Menu } from "@base-ui/react/menu";
+import { Ellipsis, FolderPlus, Search, SquarePen, Trash2 } from "lucide-react";
 import type { Survey, Workspace } from "@/lib/types";
-import { Button, IconBtn } from "@/components/ui";
+import { Button } from "@/components/ui";
 
 export function SurveysHub({
   data,
@@ -33,7 +34,7 @@ export function SurveysHub({
       {!surveySearch && <kbd>/</kbd>}
     </label>}
     {!data.surveys.length ? (
-      <div className="panel empty"><div className="empty-icon"><FolderPlus /></div><h2>Create your first survey</h2><p>A survey groups related forms and their responses.</p><Button variant="primary" onClick={onNewSurvey}>New Survey</Button></div>
+      <div className="panel empty"><div className="empty-icon"><FolderPlus /></div><h2>Create your first survey</h2><p>Create a survey, then add a form to start collecting responses.</p><Button variant="primary" onClick={onNewSurvey}>New Survey</Button></div>
     ) : !filteredSurveys.length ? (
       <p>No matching surveys. <button className="link" onClick={() => onSearch("")}>Clear search</button></p>
     ) : (
@@ -49,12 +50,19 @@ export function SurveysHub({
                 {!!surveySources.length && <span className="badge badge-data">{surveySources.length} {surveySources.length === 1 ? "table" : "tables"}</span>}
                 <span className="badge badge-responses">{responses} {responses === 1 ? "row" : "rows"}</span>
                 <div className="card-icon-actions">
-                  <IconBtn className="card-icon-btn card-icon-edit" tip="Edit survey" onClick={() => onEditSurvey(s)}>
-                    <SquarePen size={15} />
-                  </IconBtn>
-                  <IconBtn className="card-icon-btn card-icon-danger" tip="Delete survey" onClick={() => onDeleteSurvey(s.id)}>
-                    <Trash2 size={15} />
-                  </IconBtn>
+                  <Menu.Root>
+                    <Menu.Trigger className="icon-btn survey-options" aria-label={`Actions for ${s.name}`}>
+                      <Ellipsis size={18} />
+                    </Menu.Trigger>
+                    <Menu.Portal>
+                      <Menu.Positioner align="end" sideOffset={4} className="survey-menu-position">
+                        <Menu.Popup className="survey-menu">
+                          <Menu.Item onClick={() => onEditSurvey(s)}><SquarePen size={16} />Edit survey</Menu.Item>
+                          <Menu.Item onClick={() => onDeleteSurvey(s.id)}><Trash2 size={16} />Delete survey</Menu.Item>
+                        </Menu.Popup>
+                      </Menu.Positioner>
+                    </Menu.Portal>
+                  </Menu.Root>
                 </div>
               </div>
               <button className="card-title" onClick={() => onOpenSurvey(s.id)}>{s.name}</button>

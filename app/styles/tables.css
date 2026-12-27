@@ -9,7 +9,7 @@
 .content-inner { max-width: 1440px; }
 .stack { gap: 16px; }
 .stack-sm { gap: 10px; }
-.panel { border-radius: 10px; padding: 16px; border-color: var(--line); box-shadow: 0 1px 3px #0f172a08; }
+.panel { border-radius: 10px; padding: 16px; border-color: var(--line); box-shadow: 0 1px 3px #00000008; }
 .kpi-grid { gap: 12px; }
 .kpi strong { font-size: 23px; line-height: 1.2; margin: 8px 0 3px; }
 .kpi-icon { width: 29px; height: 29px; }
@@ -79,12 +79,13 @@ th, td { padding: 8px 10px; }
   overflow: auto;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
+  scroll-padding-block-start: 64px;
   scrollbar-color: var(--edge) var(--canvas);
   scrollbar-width: thin;
 }
 .response-table-wrap:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .response-table { width: 100%; min-width: max-content; table-layout: auto; border-collapse: separate; border-spacing: 0; }
-.response-table th, .response-table td { min-width: 140px; max-width: 220px; padding: 9px 12px; text-align: left; }
+.response-table th, .response-table td { min-width: 140px; max-width: 220px; padding: 8px 12px; text-align: start; }
 .response-table th:first-child, .response-table td:first-child { min-width: 120px; }
 .response-table th:last-child, .response-table td:last-child { min-width: 88px; }
 .response-table th {
@@ -97,7 +98,7 @@ th, td { padding: 8px 10px; }
   letter-spacing: .015em;
   border-bottom: 1px solid var(--line);
 }
-.response-table th button { text-align: left; }
+.response-table th button { text-align: start; }
 .response-table td { color: var(--ink); line-height: 1.45; border-bottom: 1px solid var(--line); }
 .response-table tbody tr:hover { background: #fafafa; }
 .response-table tbody tr:last-child td { border-bottom: 0; }
@@ -123,3 +124,49 @@ th, td { padding: 8px 10px; }
   .response-toolbar .search { max-width: none; }
 }
 
+
+/* Keep secondary survey actions outside the card's clipping boundary. */
+.survey-options { min-width: 34px; min-height: 34px; border: 1px solid var(--line); }
+.survey-menu-position { z-index: 60; }
+.survey-menu {
+  background: white; padding: 4px; border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: 0 6px 20px #0001; min-width: 160px;
+}
+.survey-menu [role=menuitem] {
+  display: flex; align-items: center; gap: 10px; cursor: pointer;
+  padding: 8px 12px; border-radius: 6px; font-size: 13px;
+}
+.survey-menu [data-highlighted], .survey-options[data-popup-open] { background: var(--canvas); }
+.survey-menu [role=menuitem]:last-child { color: var(--icon-danger); }
+
+.table-filter { width: min(35%, 200px); margin-inline-end: auto; min-width: 0; }
+.response-toolbar .column-menu { max-height: min(32dvh, 240px); overflow: auto; max-width: 76vw; }
+.response-table th[aria-sort=none] svg, .link-table th[aria-sort=none] svg { opacity: .55; }
+.link-table th button { display: inline-flex; align-items: center; gap: 5px; }
+.link-table td { font-variant-numeric: tabular-nums; }
+.table-placeholder { padding: 18px 12px; color: var(--secondary); font-size: 13px; }
+.row-skeleton {
+  margin-top: 12px; height: 96px;
+  background: repeating-linear-gradient(to bottom, var(--canvas) 0 16px, transparent 16px 32px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .row-skeleton { animation: table-pulse .9s ease-in-out infinite alternate; }
+}
+@keyframes table-pulse { to { opacity: .45; } }
+
+@media screen and (max-width: 720px), screen and (max-height: 620px) {
+  .content:has(.response-view) { display: block; overflow: auto; }
+  .response-view .response-panel { flex: none; }
+  .response-panel .table-wrap.response-table-wrap { flex: none; height: clamp(260px, 48dvh, 480px); }
+  .response-toolbar .search { flex-basis: 100%; max-width: none; font-size: 16px; }
+  .table-filter { flex: 1; }
+  .response-pagination .actions { width: 100%; justify-content: space-between; }
+  .response-pagination .page-size { width: 100%; justify-content: space-between; }
+  .link-dashboard .panel { min-width: 0; }
+  .link-dashboard .link-filter { max-width: 100%; }
+}
+@media (pointer: coarse), (max-width: 720px) {
+  .survey-options, .survey-menu [role=menuitem], .response-table td .link,
+  .response-table th button, .link-table th button { min-height: 44px; min-width: 44px; }
+  .response-table th, .link-table th:has(button) { padding-block: 0; }
+}
