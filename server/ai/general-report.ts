@@ -125,10 +125,11 @@ Allowed analysis types:
 - themes_by_group: themes split by a categorical variable. variables: [open-text key, categorical key]
 
 Rules:
-- Include one descriptive analysis for every categorical, continuous and multi-select variable, and agreement for rating items.
+- Include one descriptive analysis for every categorical, continuous and multi-select variable chosen to describe, and agreement for the rating items chosen to describe.
 - Include a comparison for each pair formed by the outcome and each variable chosen to compare with it, using the analysis that matches their types.
 - Include paired analysis for before-and-after variables.
-- Include themes for open-text questions, and themes by group when a categorical variable exists.
+- Include themes for open-text questions chosen to describe, and themes by group when a categorical variable exists.
+- Do not describe a variable that was not chosen to describe.
 - Do not include indicators, targets, disaggregation or case studies.
 
 Respondents: ${rows}

@@ -1,4 +1,6 @@
 import type { GeneralAnalysisType, GeneralBrief, GeneralCalculationPlan, GeneralPlannedAnalysis } from "@/lib/types";
+import { briefComparisons } from "@/lib/reports/general-brief";
+import { DESCRIBE_TYPES } from "@/lib/reports/general-describe";
 import { POST_RE, PRE_RE, comparable, isCategoryVariable, isNumericVariable, pairStem, type GeneralVariable } from "./dataset";
 
 export const ANALYSIS_TYPES: GeneralAnalysisType[] = [
@@ -44,32 +46,46 @@ function isPrePost(a: GeneralVariable, b: GeneralVariable) {
     || (PRE_RE.test(b.label) && POST_RE.test(a.label) && pairStem(b.label, PRE_RE) === pairStem(a.label, POST_RE));
 }
 
+function samePair(left: string[], right: string[]) {
+  return left.length === right.length && left.every(item => right.includes(item));
+}
+
 export function selectedComparisons(variables: GeneralVariable[], brief: GeneralBrief | undefined) {
   const byKey = new Map(variables.map(variable => [variable.key, variable]));
-  const outcome = brief?.outcomeKeys?.map(key => byKey.get(key)).find((item): item is GeneralVariable => Boolean(item));
   const comparisons: { type: GeneralAnalysisType; variables: string[] }[] = [];
   const unsupported: string[] = [];
-  if (!outcome) return { comparisons, unsupported };
-  for (const key of brief?.compareWithKeys || []) {
-    const other = byKey.get(key);
-    if (!other || other.key === outcome.key) continue;
-    const kind = comparisonKind(outcome, other, isPrePost(outcome, other));
-    if (!kind) {
-      unsupported.push(`${outcome.label} and ${other.label}`);
-      continue;
+  for (const selection of briefComparisons(brief)) {
+    const outcome = byKey.get(selection.outcomeKey);
+    if (!outcome) continue;
+    for (const key of selection.compareWithKeys) {
+      const other = byKey.get(key);
+      if (!other || other.key === outcome.key) continue;
+      const kind = comparisonKind(outcome, other, isPrePost(outcome, other));
+      if (!kind) {
+        unsupported.push(`${outcome.label} and ${other.label}`);
+        continue;
+      }
+      let pair = [outcome.key, other.key];
+      if (kind === "compare") {
+        // First variable is the numeric outcome, second is the grouping variable.
+        const outcomeIsGroup = !isNumericVariable(outcome) || (outcome.type === "continuous" && outcome.grouping && isNumericVariable(other) && !(other.type === "continuous" && other.grouping));
+        if (outcomeIsGroup) pair = [other.key, outcome.key];
+        else if (isNumericVariable(outcome) && isCategoryVariable(other)) pair = [outcome.key, other.key];
+      }
+      if (kind === "paired" && POST_RE.test(outcome.label) && PRE_RE.test(other.label)) pair = [other.key, outcome.key];
+      if (kind === "crosstab" && outcome.type === "multiselect") pair = [outcome.key, other.key];
+      if (comparisons.some(item => item.type === kind && (samePair(item.variables, pair) || (kind === "crosstab" && samePair(item.variables, [...pair].reverse()))))) continue;
+      comparisons.push({ type: kind, variables: pair });
     }
-    let pair = [outcome.key, other.key];
-    if (kind === "compare") {
-      // First variable is the numeric outcome, second is the grouping variable.
-      const outcomeIsGroup = !isNumericVariable(outcome) || (outcome.type === "continuous" && outcome.grouping && isNumericVariable(other) && !(other.type === "continuous" && other.grouping));
-      if (outcomeIsGroup) pair = [other.key, outcome.key];
-      else if (isNumericVariable(outcome) && isCategoryVariable(other)) pair = [outcome.key, other.key];
-    }
-    if (kind === "paired" && POST_RE.test(outcome.label) && PRE_RE.test(other.label)) pair = [other.key, outcome.key];
-    if (kind === "crosstab" && outcome.type === "multiselect") pair = [outcome.key, other.key];
-    comparisons.push({ type: kind, variables: pair });
   }
   return { comparisons, unsupported };
+}
+
+export function describedVariables(variables: GeneralVariable[], brief: GeneralBrief | undefined) {
+  const eligible = variables.filter(variable => DESCRIBE_TYPES.includes(variable.type));
+  if (!brief?.describeKeys) return eligible;
+  const selected = new Set(brief.describeKeys);
+  return eligible.filter(variable => selected.has(variable.key));
 }
 
 export function descriptiveAnalyses(variables: GeneralVariable[]): GeneralPlannedAnalysis[] {
@@ -110,10 +126,10 @@ export function availability(variables: GeneralVariable[]) {
 }
 
 export function defaultPlan(variables: GeneralVariable[], brief: GeneralBrief | undefined): GeneralCalculationPlan {
-  const analyses = descriptiveAnalyses(variables);
+  const described = describedVariables(variables, brief);
+  const analyses = descriptiveAnalyses(described);
   const { comparisons, unsupported } = selectedComparisons(variables, brief);
   analyses.push(...comparisons);
-  const selected = new Set([...(brief?.outcomeKeys || []), ...(brief?.compareWithKeys || [])]);
   for (const pair of findPrePostPairs(variables)) {
     const already = analyses.some(item => item.type === "paired" && item.variables.includes(pair.pre.key) && item.variables.includes(pair.post.key));
     if (!already) {
@@ -121,7 +137,8 @@ export function defaultPlan(variables: GeneralVariable[], brief: GeneralBrief | 
     }
   }
   const groups = variables.filter(variable => variable.type === "categorical");
-  for (const variable of variables.filter(item => item.type === "opentext")) {
+  const describedKeys = new Set(described.map(variable => variable.key));
+  for (const variable of variables.filter(item => item.type === "opentext" && describedKeys.has(item.key))) {
     analyses.push({ type: "themes", variables: [variable.key] });
     const group = groups.find(item => item.formId === variable.formId && item.distinct >= 2);
     if (group) analyses.push({ type: "themes_by_group", variables: [variable.key, group.key] });
@@ -152,13 +169,23 @@ export function validatePlan(
 
   const accepted: GeneralPlannedAnalysis[] = [];
   const { comparisons } = selectedComparisons(variables, brief);
+  const described = new Set(describedVariables(variables, brief).map(variable => variable.key));
   for (const item of raw) {
     if (!item || typeof item !== "object") continue;
     const candidate = item as { type?: unknown; variables?: unknown; themes?: unknown };
     const type = String(candidate.type || "") as GeneralAnalysisType;
-    const keys = Array.isArray(candidate.variables) ? candidate.variables.map(String) : [];
+    let keys = Array.isArray(candidate.variables) ? candidate.variables.map(String) : [];
     if (!ANALYSIS_TYPES.includes(type)) { rejected.push(`Unknown analysis "${type}".`); continue; }
     if (!keys.length || keys.some(key => !byKey.has(key))) { rejected.push(`Analysis "${type}" names a variable that is not in the data.`); continue; }
+    if ((type === "agreement" || type === "reliability")) {
+      keys = keys.filter(key => described.has(key));
+      if (type === "reliability" && keys.length < 2) { rejected.push(`Analysis "${type}" needs at least two described rating items.`); continue; }
+      if (type === "agreement" && !keys.length) { rejected.push(`Analysis "${type}" names a variable that was not chosen to describe.`); continue; }
+    }
+    if ((type === "categorical" || type === "continuous" || type === "multiselect" || type === "themes" || type === "themes_by_group") && !described.has(keys[0])) {
+      rejected.push(`Analysis "${type}" names a variable that was not chosen to describe.`);
+      continue;
+    }
     const vars = keys.map(key => byKey.get(key)!);
     let valid = true;
     if (type === "categorical") valid = keys.length === 1 && vars[0].type === "categorical";
@@ -200,12 +227,19 @@ export function validatePlan(
     accepted.push({ type, variables: keys, ...(themes?.length && (type === "themes" || type === "themes_by_group") ? { themes } : {}) });
   }
 
-  // Required descriptive analyses always remain.
-  for (const required of descriptiveAnalyses(variables)) {
+  // Required descriptive analyses remain for the variables chosen to describe.
+  for (const required of descriptiveAnalyses(describedVariables(variables, brief))) {
     const present = accepted.some(item => item.type === required.type && (required.type === "agreement" || required.type === "reliability"
       ? required.variables.every(key => item.variables.includes(key))
       : sameSet(item.variables, required.variables)));
-    if (!present) accepted.push(required);
+    if (!present) {
+      if (required.type === "agreement" || required.type === "reliability") {
+        for (let index = accepted.length - 1; index >= 0; index -= 1) {
+          if (accepted[index].type === required.type && accepted[index].variables.some(key => required.variables.includes(key))) accepted.splice(index, 1);
+        }
+      }
+      accepted.push(required);
+    }
   }
   // Every selected comparison that the types support must be calculated.
   for (const comparison of comparisons) {
@@ -218,8 +252,8 @@ export function validatePlan(
   }
   for (const required of fallback.analyses.filter(item => item.type === "paired" || item.type === "themes" || item.type === "themes_by_group")) {
     if (required.type === "paired" && !accepted.some(item => item.type === "paired" && sameSet(item.variables, required.variables))) accepted.push(required);
-    if (required.type === "themes" && !accepted.some(item => item.type === "themes" && sameSet(item.variables, required.variables))) accepted.push(required);
-    if (required.type === "themes_by_group" && !accepted.some(item => item.type === "themes_by_group" && item.variables[0] === required.variables[0])) accepted.push(required);
+    if (required.type === "themes" && described.has(required.variables[0]) && !accepted.some(item => item.type === "themes" && sameSet(item.variables, required.variables))) accepted.push(required);
+    if (required.type === "themes_by_group" && described.has(required.variables[0]) && !accepted.some(item => item.type === "themes_by_group" && item.variables[0] === required.variables[0])) accepted.push(required);
   }
 
   // Correlation analyses selected separately are combined into one matrix per form when they overlap.

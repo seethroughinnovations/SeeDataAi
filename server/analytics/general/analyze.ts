@@ -1,6 +1,8 @@
 import { reportTypes } from "@/lib/types/reports";
-import type { GeneralBlock, GeneralCalculationPlan, GeneralPlannedAnalysis, GeneralReport, GeneralSection, ReportChart } from "@/lib/types";
+import type { GeneralBlock, GeneralBrief, GeneralCalculationPlan, GeneralDescribeChart, GeneralPlannedAnalysis, GeneralReport, GeneralSection, ReportChart } from "@/lib/types";
 import { readableName } from "@/lib/reports/display-names";
+import { comparisonKeys } from "@/lib/reports/general-brief";
+import { chartKindLabel, isDiscreteNumbers, resolvedDescribeChart } from "@/lib/reports/general-describe";
 import { median, mean, sd } from "@/server/analytics/stats/descriptive";
 import {
   POST_RE, TYPE_LABELS, categoryOrder, categoryValue, isNumericVariable, type GeneralDataset, type GeneralRow, type GeneralVariable,
@@ -22,6 +24,23 @@ interface Context {
   table: number;
   figure: number;
   quality: string[];
+  brief?: GeneralBrief;
+}
+
+function usesChosenCharts(brief: GeneralBrief | undefined) {
+  return Array.isArray(brief?.describeKeys);
+}
+
+function chosenChart(ctx: Context, variable: GeneralVariable): GeneralDescribeChart | null {
+  if (!usesChosenCharts(ctx.brief)) return null;
+  const values = variable.numbers.filter((value): value is number => value !== null);
+  return resolvedDescribeChart(
+    ctx.brief,
+    variable.key,
+    variable.type,
+    variable.type === "continuous" && isDiscreteNumbers(values),
+    variable.type === "categorical" ? variable.distinct : 0,
+  );
 }
 
 function pct(count: number, base: number) {
@@ -156,19 +175,22 @@ function categoricalBlock(ctx: Context, variable: GeneralVariable): GeneralBlock
       : `${variable.label} has no answered values.`;
   const shown = chartSubset(ordered.map(item => ({ ...item })));
   const figure = nextFigure(ctx);
+  const chosen = chosenChart(ctx, variable);
+  const chartType = chosen === "pie" || chosen === "generalbar" ? chosen : "hbar";
+  const chartName = chartKindLabel(chartType);
   const chart: ReportChart = {
     title: `${variable.label}: percentage of valid answers`,
-    subtitle: `Horizontal bar chart, sorted from highest to lowest. Base: ${valid} valid answers.`,
-    type: "hbar",
+    subtitle: chartType === "pie" ? `${chartName}. Base: ${valid} valid answers.` : `${chartName}, sorted from highest to lowest. Base: ${valid} valid answers.`,
+    type: chartType,
     metricLabel: "% of valid",
     labels: shown.items.map(item => item.label),
     values: shown.items.map(item => Number(pct(item.count, valid).toFixed(1))),
     insight: "",
   };
-  if (variable.type === "rating" || ordered.every(item => Number.isFinite(Number(item.label)))) {
+  if (chartType !== "pie" && (variable.type === "rating" || ordered.every(item => Number.isFinite(Number(item.label))))) {
     chart.labels = ordered.map(item => item.label);
     chart.values = ordered.map(item => Number(pct(item.count, valid).toFixed(1)));
-    chart.subtitle = `Horizontal bar chart in scale order. Base: ${valid} valid answers.`;
+    chart.subtitle = `${chartName} in scale order. Base: ${valid} valid answers.`;
   }
   return finishEvidence(block({
     id: `categorical:${variable.key}`,
@@ -181,22 +203,17 @@ function categoricalBlock(ctx: Context, variable: GeneralVariable): GeneralBlock
     },
     summary,
     chart,
-    figure: `Figure ${figure}. ${variable.label} distribution (% of ${valid} valid responses).${shown.note}`,
+    figure: `Figure ${figure}. ${chartName} of ${variable.label} (% of ${valid} valid responses).${shown.note}`,
     strength: top && valid ? pct(top.count, valid) / 100 : 0,
   }));
 }
-
-const DISCRETE_VALUE_LIMIT = 15;
 
 function continuousValues(variable: GeneralVariable) {
   return variable.numbers.filter((value): value is number => value !== null);
 }
 
-/** Whole-number variables with few distinct values, such as age, grade and family size. */
 function isDiscrete(values: number[]) {
-  if (!values.length || !values.every(value => Number.isInteger(value))) return false;
-  const distinct = new Set(values).size;
-  return distinct >= 1 && distinct <= DISCRETE_VALUE_LIMIT;
+  return isDiscreteNumbers(values);
 }
 
 function continuousRow(variable: GeneralVariable) {
@@ -233,35 +250,44 @@ function continuousChart(ctx: Context, variable: GeneralVariable): { chart: Repo
   const values = continuousValues(variable);
   if (!values.length) return undefined;
   const figure = nextFigure(ctx);
-  if (isDiscrete(values)) {
-    const counts = new Map<number, number>();
-    for (const value of values) counts.set(value, (counts.get(value) || 0) + 1);
-    const ordered = [...counts.entries()].sort((a, b) => a[0] - b[0]);
+  const discrete = isDiscrete(values);
+  const chosen = chosenChart(ctx, variable);
+  const chartType = chosen || (discrete ? "generalbar" : "histogram");
+  if (chartType === "histogram" || (!discrete && chartType === "generalbar")) {
+    const bins = histogramBins(values, 10);
+    const columnBins = chartType === "generalbar";
     return {
       chart: {
         title: `${variable.label}: distribution`,
-        subtitle: "Bar chart with one bar for each value",
-        type: "generalbar",
+        subtitle: columnBins ? "Column chart of 10 equal bins from the minimum to the maximum" : "Histogram with 10 equal bins from the minimum to the maximum",
+        type: columnBins ? "generalbar" : "histogram",
         metricLabel: "Count",
-        labels: ordered.map(([value]) => String(value)),
-        values: ordered.map(([, count]) => count),
+        labels: bins.labels,
+        values: bins.counts,
         insight: "",
       },
-      figure: `Figure ${figure}. Bar chart of ${variable.label}, with one bar for each value.`,
+      figure: columnBins
+        ? `Figure ${figure}. Column chart of ${variable.label} with 10 bins.`
+        : `Figure ${figure}. Histogram of ${variable.label} with 10 bins.`,
     };
   }
-  const bins = histogramBins(values, 10);
+  const counts = new Map<number, number>();
+  for (const value of values) counts.set(value, (counts.get(value) || 0) + 1);
+  const ordered = [...counts.entries()].sort((a, b) => a[0] - b[0]);
+  const horizontal = chartType === "hbar";
   return {
     chart: {
       title: `${variable.label}: distribution`,
-      subtitle: "Histogram with 10 equal bins from the minimum to the maximum",
-      type: "histogram",
+      subtitle: horizontal ? "Horizontal bar chart with one bar for each value" : "Bar chart with one bar for each value",
+      type: horizontal ? "hbar" : "generalbar",
       metricLabel: "Count",
-      labels: bins.labels,
-      values: bins.counts,
+      labels: ordered.map(([value]) => String(value)),
+      values: ordered.map(([, count]) => count),
       insight: "",
     },
-    figure: `Figure ${figure}. Histogram of ${variable.label} with 10 bins.`,
+    figure: horizontal
+      ? `Figure ${figure}. Horizontal bar chart of ${variable.label}, with one bar for each value.`
+      : `Figure ${figure}. Bar chart of ${variable.label}, with one bar for each value.`,
   };
 }
 
@@ -320,6 +346,8 @@ function multiselectBlock(ctx: Context, variable: GeneralVariable): GeneralBlock
     : `${variable.label}: no respondent chose an option.`;
   const shown = chartSubset(items);
   const figure = nextFigure(ctx);
+  const chartType = chosenChart(ctx, variable) === "generalbar" ? "generalbar" : "hbar";
+  const chartName = chartKindLabel(chartType);
   return finishEvidence(block({
     id: `multiselect:${variable.key}`,
     title: `Table ${number}. ${variable.label}`,
@@ -332,14 +360,14 @@ function multiselectBlock(ctx: Context, variable: GeneralVariable): GeneralBlock
     summary,
     chart: {
       title: `${variable.label}: percentage of respondents`,
-      subtitle: `Base: ${base} respondents who answered`,
-      type: "hbar",
+      subtitle: `${chartName}. Base: ${base} respondents who answered`,
+      type: chartType,
       metricLabel: "% of respondents",
       labels: shown.items.map(item => item.label),
       values: shown.items.map(item => Number((Number.isFinite(pct(item.count, base)) ? pct(item.count, base) : 0).toFixed(1))),
       insight: "",
     },
-    figure: `Figure ${figure}. Horizontal bar chart of ${variable.label}, sorted from highest to lowest.${shown.note}`,
+    figure: `Figure ${figure}. ${chartName} of ${variable.label}, sorted from highest to lowest.${shown.note}`,
     strength: top && base ? (pct(top.count, base) / 100) * 0.8 : 0,
   }));
 }
@@ -394,7 +422,9 @@ function agreementBlocks(ctx: Context, items: GeneralVariable[], reliability: bo
       ? `Favourable answers (4 and 5) were highest for ${best.label} (${formatPercent(best.value)}) and lowest for ${worst.label} (${formatPercent(worst.value)}).`
       : `${best.label}: ${formatPercent(best.value)} of ${best.n} answers were favourable (4 and 5).`
     : "No rating answers from 1 to 5 were recorded.";
-  const figure = nextFigure(ctx);
+  const perItemCharts = usesChosenCharts(ctx.brief);
+  const itemCharts = perItemCharts ? items.map(item => ratingItemChart(ctx, item)) : [];
+  const figure = perItemCharts ? 0 : nextFigure(ctx);
   const result = finishEvidence(block({
     id: `agreement:${items.map(item => item.key).join("|")}`,
     title: `Table ${number}. Level of agreement by item`,
@@ -406,7 +436,7 @@ function agreementBlocks(ctx: Context, items: GeneralVariable[], reliability: bo
     },
     notes,
     summary,
-    chart: {
+    chart: perItemCharts ? itemCharts[0]?.chart : {
       title: "Level of agreement by item",
       subtitle: "100% stacked horizontal bar, one bar per item",
       type: "stackedbar",
@@ -423,10 +453,32 @@ function agreementBlocks(ctx: Context, items: GeneralVariable[], reliability: bo
       })),
       insight: "",
     },
-    figure: `Figure ${figure}. 100% stacked horizontal bar of agreement, one bar per item.`,
+    figure: perItemCharts ? itemCharts[0]?.figure : `Figure ${figure}. 100% stacked horizontal bar of agreement, one bar per item.`,
+    extraCharts: perItemCharts && itemCharts.length > 1 ? itemCharts.slice(1) : undefined,
     strength: best ? 0.45 + Math.abs(best.value - 50) / 200 : 0,
   }));
   return [result];
+}
+
+function ratingItemChart(ctx: Context, item: GeneralVariable): { chart: ReportChart; figure: string } {
+  const values = item.numbers.filter((value): value is number => value !== null && Number.isInteger(value) && value >= 1 && value <= 5);
+  const labels = ["1", "2", "3", "4", "5"];
+  const counts = labels.map(label => values.filter(value => String(value) === label).length);
+  const chartType = chosenChart(ctx, item) === "generalbar" ? "generalbar" : "hbar";
+  const chartName = chartKindLabel(chartType);
+  const figure = nextFigure(ctx);
+  return {
+    chart: {
+      title: `${item.label}: percentage of answers`,
+      subtitle: `${chartName} in scale order. Base: ${values.length} answers.`,
+      type: chartType,
+      metricLabel: "% of answers",
+      labels,
+      values: counts.map(count => Number((Number.isFinite(pct(count, values.length)) ? pct(count, values.length) : 0).toFixed(1))),
+      insight: "",
+    },
+    figure: `Figure ${figure}. ${chartName} of ${item.label}, in scale order.`,
+  };
 }
 
 function groupsOf(outcome: GeneralVariable, group: GeneralVariable) {
@@ -912,6 +964,8 @@ function themesBlock(ctx: Context, variable: GeneralVariable, themes: { name: st
   const top = counts[0];
   const figure = nextFigure(ctx);
   const chartItems = [...counts, { label: "Not coded", count: notCoded }];
+  const chartType = chosenChart(ctx, variable) === "generalbar" ? "generalbar" : "hbar";
+  const chartName = chartKindLabel(chartType);
   return finishEvidence(block({
     id: `themes:${variable.key}`,
     title: `Table ${number}. Themes in answers to ${variable.label}`,
@@ -926,14 +980,14 @@ function themesBlock(ctx: Context, variable: GeneralVariable, themes: { name: st
       : `${variable.label}: there were no open-text answers to group into themes.`,
     chart: {
       title: `Themes in answers to ${variable.label}`,
-      subtitle: `Percentage of ${base} answers`,
-      type: "hbar",
+      subtitle: `${chartName}. Percentage of ${base} answers`,
+      type: chartType,
       metricLabel: "% of answers",
       labels: chartItems.map(item => item.label),
       values: chartItems.map(item => Number((Number.isFinite(pct(item.count, base)) ? pct(item.count, base) : 0).toFixed(1))),
       insight: "",
     },
-    figure: `Figure ${figure}. Horizontal bar chart of themes in ${variable.label}, sorted from highest to lowest, with Not coded last.`,
+    figure: `Figure ${figure}. ${chartName} of themes in ${variable.label}, sorted from highest to lowest, with Not coded last.`,
     strength: top && base ? 0.4 + pct(top.count, base) / 300 : 0,
   }));
 }
@@ -1037,7 +1091,7 @@ export function analyzeGeneral(
   const coverage = dataset.totalRecorded && dataset.totalRecorded > rows.length
     ? `The analysis includes the latest ${rows.length} of ${dataset.totalRecorded} recorded responses.`
     : `The analysis includes all ${rows.length} eligible responses.`;
-  const ctx: Context = { variables, rows, byKey: new Map(variables.map(variable => [variable.key, variable])), table: 0, figure: 0, quality: [] };
+  const ctx: Context = { variables, rows, byKey: new Map(variables.map(variable => [variable.key, variable])), table: 0, figure: 0, quality: [], brief: dataset.brief };
   const get = (key: string) => ctx.byKey.get(key);
   const ofType = (type: GeneralPlannedAnalysis["type"]) => plan.analyses.filter(item => item.type === type);
 
@@ -1126,7 +1180,7 @@ export function analyzeGeneral(
   const analytical = [...paired, ...comparisons, ...correlations];
   const strongest = [...(analytical.length ? analytical : allBlocks)].sort((a, b) => b.strength - a.strength).slice(0, 3);
 
-  const selectedLabels = [...(dataset.brief?.outcomeKeys || []), ...(dataset.brief?.compareWithKeys || [])]
+  const selectedLabels = comparisonKeys(dataset.brief)
     .map(key => ctx.byKey.get(key)?.label)
     .filter((label): label is string => Boolean(label));
 

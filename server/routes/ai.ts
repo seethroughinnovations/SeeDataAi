@@ -7,21 +7,37 @@ import { generateForm, generateReport, generateSamples, nextInferentialBriefTurn
 import { briefIsComplete, inferentialFieldChoices, matchInferentialKeys } from "@/lib/inferential/brief";
 import { generateGeneralReport } from "@/server/ai/general-report";
 import { buildVariables, collectRows, comparable } from "@/server/analytics/general/dataset";
-import type { GeneralFieldChoice } from "@/lib/types";
+import { DESCRIBE_TYPES, describeChartSpec, isDiscreteNumbers } from "@/lib/reports/general-describe";
+import { flattenBriefComparisons } from "@/lib/reports/general-brief";
+import type { Answer, Form, GeneralComparison, GeneralDescribeChart, GeneralDescribeChoice, GeneralFieldChoice, InferentialBrief } from "@/lib/types";
+import { analysisUnits } from "./analytics";
 
-function generalFieldChoices(forms: { id: string; title: string; fields: Form["fields"]; samples: { submittedAt: string; answers: Record<string, Answer> }[] }[], imported: Set<string>): GeneralFieldChoice[] {
+function generalVariables(forms: { id: string; title: string; fields: Form["fields"]; samples: { submittedAt: string; answers: Record<string, Answer> }[] }[], imported: Set<string>) {
   const dataset = { surveyName: "", surveyDescription: "", forms };
-  const variables = buildVariables(dataset, collectRows(dataset), imported);
-  return variables.filter(comparable).map(variable => ({
+  return buildVariables(dataset, collectRows(dataset), imported);
+}
+
+function fieldChoice(variable: { key: string; label: string; fieldType: Form["fields"][number]["type"]; type: GeneralFieldChoice["variableType"] }): GeneralFieldChoice {
+  return {
     key: variable.key,
     label: variable.label,
     type: variable.fieldType,
     variableType: variable.type,
     kind: variable.type === "continuous" || variable.type === "rating" ? "numeric" : "category",
-  }));
+  };
 }
-import type { Answer, Form, InferentialBrief } from "@/lib/types";
-import { analysisUnits } from "./analytics";
+
+function generalFieldChoices(forms: { id: string; title: string; fields: Form["fields"]; samples: { submittedAt: string; answers: Record<string, Answer> }[] }[], imported: Set<string>): GeneralFieldChoice[] {
+  return generalVariables(forms, imported).filter(comparable).map(fieldChoice);
+}
+
+function generalDescribeChoices(forms: { id: string; title: string; fields: Form["fields"]; samples: { submittedAt: string; answers: Record<string, Answer> }[] }[], imported: Set<string>): GeneralDescribeChoice[] {
+  return generalVariables(forms, imported).filter(variable => DESCRIBE_TYPES.includes(variable.type)).map(variable => {
+    const numbers = variable.numbers.filter((value): value is number => value !== null);
+    const spec = describeChartSpec(variable.type, variable.type === "continuous" && isDiscreteNumbers(numbers), variable.distinct);
+    return { ...fieldChoice(variable), ...spec };
+  });
+}
 
 export async function handleAi(request: Request, id?: string, action?: string) {
   if (id === "refine") {
@@ -61,7 +77,8 @@ export async function handleAi(request: Request, id?: string, action?: string) {
       id: form.id, title: form.title, fields: form.fields, imported: sourceIds.has(form.id),
       samples: page.rows.map(row => ({ submittedAt: row.submittedAt, answers: row.answers })),
     }));
-    return json({ fields: generalFieldChoices(forms, new Set(forms.filter(form => form.imported).map(form => form.id))) });
+    const imported = new Set(forms.filter(form => form.imported).map(form => form.id));
+    return json({ fields: generalFieldChoices(forms, imported), describeFields: generalDescribeChoices(forms, imported) });
   }
   if (id === "inferential-brief") {
     const input = z.object({
@@ -112,6 +129,12 @@ export async function handleAi(request: Request, id?: string, action?: string) {
       generalBrief: z.object({
         outcomeKeys: z.array(z.string().max(300)),
         compareWithKeys: z.array(z.string().max(300)),
+        describeKeys: z.array(z.string().max(300)).optional(),
+        chartTypes: z.record(z.string().max(300), z.enum(["hbar", "generalbar", "histogram", "pie"])).optional(),
+        comparisons: z.array(z.object({
+          outcomeKey: z.string().max(300),
+          compareWithKeys: z.array(z.string().max(300)).max(8),
+        })).max(8).optional(),
       }).optional(),
     }).parse(await readBody(request));
     const workspace = await repo.workspace();
@@ -139,12 +162,37 @@ export async function handleAi(request: Request, id?: string, action?: string) {
         id: form.id, title: form.title, fields: form.fields, imported: sourceIds.has(form.id),
         samples: page.rows.map(row => ({ id: row.id, submittedAt: row.submittedAt, answers: redact(form, row.answers) })),
       }));
-      const choices = generalFieldChoices(units, new Set(units.filter(unit => unit.imported).map(unit => unit.id)));
+      const imported = new Set(units.filter(unit => unit.imported).map(unit => unit.id));
+      const choices = generalFieldChoices(units, imported);
+      const describeFields = generalDescribeChoices(units, imported);
       const comparableCount = choices.length;
-      const outcomeKeys = matchInferentialKeys(choices, input.generalBrief?.outcomeKeys).slice(0, 1);
-      const compareWithKeys = matchInferentialKeys(choices, input.generalBrief?.compareWithKeys).filter(key => !outcomeKeys.includes(key));
-      if (comparableCount >= 2 && (!outcomeKeys.length || !compareWithKeys.length)) fail(400, "Choose an outcome and at least one variable to compare it with.");
-      const generalBrief = { outcomeKeys, compareWithKeys };
+      const requestedComparisons: GeneralComparison[] = input.generalBrief?.comparisons?.length
+        ? input.generalBrief.comparisons
+        : [{ outcomeKey: input.generalBrief?.outcomeKeys?.[0] || "", compareWithKeys: input.generalBrief?.compareWithKeys || [] }];
+      const comparisons: GeneralComparison[] = [];
+      for (const item of requestedComparisons.slice(0, 8)) {
+        const outcomeKey = matchInferentialKeys(choices, [item.outcomeKey])[0];
+        const compareWithKeys = matchInferentialKeys(choices, item.compareWithKeys).filter(key => key !== outcomeKey).slice(0, 8);
+        if (outcomeKey && compareWithKeys.length) comparisons.push({ outcomeKey, compareWithKeys });
+      }
+      if (comparableCount >= 2 && !comparisons.length) fail(400, "Choose an outcome and at least one variable to compare it with for each comparison.");
+      const { outcomeKeys, compareWithKeys } = flattenBriefComparisons(comparisons);
+      const describeKeys = input.generalBrief?.describeKeys
+        ? matchInferentialKeys(describeFields, input.generalBrief.describeKeys)
+        : undefined;
+      if (describeFields.length && describeKeys && !describeKeys.length) fail(400, "Choose at least one variable to describe.");
+      const chartTypes: Record<string, GeneralDescribeChart> = {};
+      if (describeKeys) {
+        for (const key of describeKeys) {
+          const field = describeFields.find(item => item.key === key);
+          if (!field) continue;
+          const requested = input.generalBrief?.chartTypes?.[key];
+          chartTypes[key] = field.chartChoices.some(choice => choice.value === requested) ? requested! : field.suggestedChart;
+        }
+      }
+      const generalBrief = describeKeys
+        ? { outcomeKeys, compareWithKeys, describeKeys, chartTypes, comparisons }
+        : { outcomeKeys, compareWithKeys, comparisons };
       const data = await generateGeneralReport({
         surveyName: survey.name,
         surveyDescription: survey.description,

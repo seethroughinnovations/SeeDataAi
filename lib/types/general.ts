@@ -25,9 +25,27 @@ export type GeneralAnalysisType =
   | "themes"
   | "themes_by_group";
 
+export type GeneralDescribeChart = "hbar" | "generalbar" | "histogram" | "pie";
+
+export interface GeneralChartChoice {
+  value: GeneralDescribeChart;
+  label: string;
+}
+
+export interface GeneralComparison {
+  outcomeKey: string;
+  compareWithKeys: string[];
+}
+
 export interface GeneralBrief {
   outcomeKeys: string[];
   compareWithKeys: string[];
+  /** Variables described with a table and chart. Omitted on older reports, which describe every variable. */
+  describeKeys?: string[];
+  /** Chart type chosen for each described variable. */
+  chartTypes?: Record<string, GeneralDescribeChart>;
+  /** Separate outcome-and-group comparisons. Older reports use outcomeKeys and compareWithKeys instead. */
+  comparisons?: GeneralComparison[];
 }
 
 export interface GeneralFieldChoice {
@@ -36,6 +54,12 @@ export interface GeneralFieldChoice {
   type: FieldType;
   variableType: GeneralVariableType;
   kind: "numeric" | "category";
+}
+
+export interface GeneralDescribeChoice extends GeneralFieldChoice {
+  suggestedChart: GeneralDescribeChart;
+  chartChoices: GeneralChartChoice[];
+  suggestionReason: string;
 }
 
 export interface GeneralPlannedAnalysis {

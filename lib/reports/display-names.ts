@@ -60,7 +60,7 @@ export function readableText(text: string) {
     .replace(/(\d) \((?=\d)/g, "$1\u00a0(");
 }
 
-const SKIP_KEYS = new Set(["id", "key", "type", "formId", "variables", "outcomeKeys", "compareWithKeys", "plan", "brief", "evidence", "narrativeSource", "source"]);
+const SKIP_KEYS = new Set(["id", "key", "type", "formId", "variables", "outcomeKeys", "compareWithKeys", "outcomeKey", "comparisons", "describeKeys", "chartTypes", "plan", "brief", "evidence", "narrativeSource", "source"]);
 
 /** Applies readable names to every displayed string in a General report, leaving identifiers and analysis keys unchanged. */
 export function withReadableNames<T>(value: T, key = ""): T {

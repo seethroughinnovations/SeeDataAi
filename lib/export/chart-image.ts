@@ -159,11 +159,12 @@ function drawLegend(ctx: CanvasRenderingContext2D, items: { label: string; color
   return row + 18;
 }
 
-function drawPie(ctx: CanvasRenderingContext2D, chart: ReportChart, top: number, width: number, height: number, doughnut: boolean) {
+function drawPie(ctx: CanvasRenderingContext2D, chart: ReportChart, top: number, width: number, height: number, doughnut: boolean, palette = PALETTE) {
   const total = chart.values.reduce((sum, value) => sum + Math.max(0, value), 0) || 1;
+  const compact = width < 900;
   const cy = top + (height - top - 40) / 2;
-  const radius = Math.min(168, (height - top - 80) / 2);
-  const cx = 360;
+  const radius = Math.min(compact ? 118 : 168, (height - top - 80) / 2);
+  const cx = compact ? Math.round(width * 0.32) : 360;
   let angle = -Math.PI / 2;
   chart.values.forEach((value, i) => {
     const slice = (Math.max(0, value) / total) * Math.PI * 2;
@@ -171,7 +172,7 @@ function drawPie(ctx: CanvasRenderingContext2D, chart: ReportChart, top: number,
     ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, radius, angle, angle + slice);
     ctx.closePath();
-    ctx.fillStyle = PALETTE[i % PALETTE.length];
+    ctx.fillStyle = palette[i % palette.length];
     ctx.fill();
     ctx.strokeStyle = "#fff";
     ctx.lineWidth = 3;
@@ -201,13 +202,13 @@ function drawPie(ctx: CanvasRenderingContext2D, chart: ReportChart, top: number,
     ctx.font = "400 14px Calibri, Segoe UI, sans-serif";
     ctx.fillText(chart.metricLabel || "Total", cx, cy + 16);
   }
-  const legendX = 680;
+  const legendX = compact ? Math.round(width * 0.58) : 680;
   let legendY = top + 24;
   ctx.textAlign = "left";
   chart.labels.forEach((label, i) => {
     const value = chart.values[i] ?? 0;
     const pct = ((Math.max(0, value) / total) * 100).toFixed(1).replace(/\.0$/, "");
-    ctx.fillStyle = PALETTE[i % PALETTE.length];
+    ctx.fillStyle = palette[i % palette.length];
     roundRect(ctx, legendX, legendY, 16, 16, 4);
     ctx.fill();
     ctx.fillStyle = INK;
@@ -592,6 +593,7 @@ function drawGeneralChart(ctx: CanvasRenderingContext2D, chart: ReportChart, top
   else if (type === "scatter") drawScatter(ctx, chart, top, width, height);
   else if (type === "heatmap") drawHeatmap(ctx, chart, top, width, height);
   else if (type === "histogram" || type === "generalbar" || type === "generalgrouped") drawGeneralColumns(ctx, chart, top, width, height);
+  else if (type === "pie") drawPie(ctx, chart, top, width, height, false, GENERAL_PALETTE.map(color => `#${color}`));
   else return false;
   return true;
 }

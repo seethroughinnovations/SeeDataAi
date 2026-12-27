@@ -115,7 +115,9 @@ export function ReportView({
           <p className="muted">
             {report
               ? <>{previous ? "Previous version" : "Latest version"} · {new Date(report.generatedAt).toLocaleString()} · {report.responseCount} {sourceId ? (report.responseCount === 1 ? "row" : "rows") : (report.responseCount === 1 ? "response" : "responses")} analyzed</>
-              : <>Reports use up to {ROW_LIMIT} of the latest {sourceId ? "rows" : "responses"} across your selection.</>}
+              : type === "general"
+                ? <>Reports use up to {ROW_LIMIT} of the latest {sourceId ? "rows" : "responses"}. Choose the variables to describe, their charts, and the comparisons, then generate and save.</>
+                : <>Reports use up to {ROW_LIMIT} of the latest {sourceId ? "rows" : "responses"} across your selection.</>}
           </p>
         </div>
         <div className="report-action-buttons">
@@ -197,12 +199,12 @@ export function ReportView({
               ? type === "inferential"
                 ? `Answer a few questions, then generate an inferential report from ${count} recorded ${sourceId ? (count === 1 ? "row" : "rows") : (count === 1 ? "response" : "responses")}.`
                 : type === "general"
-                  ? `Choose the variables to compare, then generate a general survey report from ${count} recorded ${sourceId ? (count === 1 ? "row" : "rows") : (count === 1 ? "response" : "responses")}.`
+                  ? `Choose the variables to describe, their charts, and the comparisons, then generate a general survey report from ${count} recorded ${sourceId ? (count === 1 ? "row" : "rows") : (count === 1 ? "response" : "responses")}.`
                 : `Generate a ${typeLabel.toLowerCase()} from ${count} recorded ${sourceId ? (count === 1 ? "row" : "rows") : (count === 1 ? "response" : "responses")}. It saves automatically so you can switch types and preview later.`
               : sourceId ? "Import rows before generating a report." : "Collect responses or import data before generating a report."}
           </p>
           <Button variant="primary" disabled={!count || busy} onClick={() => startGenerate(type)}>
-            <FileChartColumn />{busy ? "Generating…" : type === "inferential" ? "Start questions" : type === "general" ? "Choose variables" : "Generate & save"}
+            <FileChartColumn />{busy ? "Generating…" : type === "inferential" ? "Start questions" : type === "general" ? "Choose variables and charts" : "Generate & save"}
           </Button>
         </div>
       </div>
