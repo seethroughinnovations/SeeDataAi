@@ -1,6 +1,7 @@
 "use client";
+import { TablePagination } from "./table-pagination";
 import { useEffect, useState } from "react";
-import { ArrowUpDown, ArrowUp, ArrowDown, Download, Table2, Upload } from "lucide-react";
+import { ArrowUpDown, ArrowUp, ArrowDown, Download, Search, Columns3, Upload } from "lucide-react";
 import type { DataRow, DataSource } from "@/lib/types";
 import { api } from "@/lib/api";
 import { displayAnswer } from "@/lib/reports/document-blocks";
@@ -36,22 +37,33 @@ export function DataSourceTable({ source, refresh }: { source: DataSource; refre
   const visible = source.fields.filter(f => !hidden.includes(f.id));
   function sortBy(id: string) { setAsc(sort === id ? !asc : true); setSort(id); setPage(0); }
   return <div className="stack response-view">
-    <div className="section-head response-view-head"><div><span className="eyebrow">Data table</span><h2>Rows</h2><p className="muted">{loading ? "Loading…" : error ? "Count unavailable" : `${total} ${search ? "matching " : ""}${total === 1 ? "row" : "rows"}` }</p></div>
-      <div className="actions">
-        <Button className="btn-export" onClick={() => setImportOpen(true)}><Upload size={15} /> Import CSV</Button>
-        <a className="btn btn-export" href={`/api/data-sources/${source.id}/csv`}><Download size={15} /> Export CSV</a>
-      </div></div>
-    <div className="panel response-panel">
-      <div className="section-head response-toolbar">
-        <input className="search" type="search" aria-label="Search rows" placeholder="Search rows…" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} />
+    <div className="panel response-panel source-panel">
+      <div className="source-toolbar">
+        <label className="page-search">
+          <Search size={17} aria-hidden="true" />
+          <input type="search" aria-label="Search rows" placeholder="Search rows" value={search}
+            onChange={e => { setSearch(e.target.value); setPage(0); }} />
+        </label>
         <div className="table-filter">
-          <SelectBox label="Search in column" value={field} options={[
+          <SelectBox label="Search in column" placeholder="All columns" value={field} options={[
             { value: "", label: "All columns" },
             ...source.fields.map(f => ({ value: f.id, label: f.label })),
           ]} onChange={value => { setField(value); setPage(0); }} />
         </div>
-        <div className="relative"><Button className="btn-copy" onClick={() => setColumns(!columns)}><Table2 size={15} /> Columns</Button>
-          {columns && <div className="column-menu">{source.fields.map(f => <label className="check" key={f.id}><input type="checkbox" checked={!hidden.includes(f.id)} onChange={() => setHidden(old => old.includes(f.id) ? old.filter(id => id !== f.id) : [...old, f.id])} />{f.label}</label>)}</div>}</div>
+        <div className="relative">
+          <Button aria-expanded={columns} onClick={() => setColumns(!columns)}><Columns3 /> Columns</Button>
+          {columns && <div className="column-menu">
+            {source.fields.map(f => <label className="check" key={f.id}>
+              <input type="checkbox" checked={!hidden.includes(f.id)}
+                onChange={() => setHidden(old => old.includes(f.id) ? old.filter(id => id !== f.id) : [...old, f.id])} />
+              {f.label}
+            </label>)}
+          </div>}
+        </div>
+        <div className="source-transfers">
+          <Button onClick={() => setImportOpen(true)}><Upload /> Import CSV</Button>
+          <a className="btn btn-primary" href={`/api/data-sources/${source.id}/csv`}><Download /> Export CSV</a>
+        </div>
       </div>
       {error && <p className="error response-panel-msg" role="alert">{error} <button onClick={() => setRevision(r => r + 1)}>Retry</button></p>}
       <div className="table-wrap response-table-wrap" role="region" aria-label="Data table" tabIndex={0}>
@@ -63,13 +75,11 @@ export function DataSourceTable({ source, refresh }: { source: DataSource; refre
         {loading ? <div className="table-placeholder" role="status">Loading rows…<div className="row-skeleton" aria-hidden="true" /></div>
           : !error && !rows.length && <div className="table-placeholder" role="status">
             {search ? <>No matching rows. <button className="link" onClick={() => { setSearch(""); setPage(0); }}>Clear search</button></>
-              : <>Add your first rows from a CSV file. <button className="link" onClick={() => setImportOpen(true)}>Import CSV</button></>}
+              : <>Use Import CSV to add your first rows.</>}
           </div>}
       </div>
-      <div className="response-pagination"><span className="muted" aria-live="polite">{loading || error ? null : total ? `Showing ${page * pageSize + 1}–${Math.min((page + 1) * pageSize, total)} of ${total} rows` : "No rows"}</span><div className="actions">
-        <label className="page-size">Rows per page <SelectBox label="Rows per page" value={String(pageSize)} onChange={value => { setPageSize(Number(value)); setPage(0); }} options={[{ value: "10", label: "10" }, { value: "25", label: "25" }, { value: "50", label: "50" }]} /></label>
-        <span className="page-indicator">Page {page + 1} of {Math.max(1, Math.ceil(total / pageSize))}</span>
-        <Button disabled={loading || !page} onClick={() => setPage(p => p - 1)}>Previous</Button><Button disabled={loading || (page + 1) * pageSize >= total} onClick={() => setPage(p => p + 1)}>Next</Button></div></div>
+      <TablePagination unit="rows" page={page} pageSize={pageSize} total={total}
+        loading={loading} error={error} onPage={setPage} onPageSize={setPageSize} />
     </div>
     {detail && <Modal title="Row details" onClose={() => setDetail(undefined)}>
       <div className="stack-sm response-detail">{source.fields.map(f => <div key={f.id}><span className="field-label">{f.label}</span><p>{displayAnswer(f, detail.answers[f.id])}</p></div>)}</div>

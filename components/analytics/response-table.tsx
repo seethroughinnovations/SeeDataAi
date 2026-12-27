@@ -1,4 +1,5 @@
 "use client";
+import { TablePagination } from "./table-pagination";
 import { useEffect, useState } from "react";
 import { ArrowUpDown, ArrowUp, ArrowDown, Download, FileDown, Plus, Table2, Upload } from "lucide-react";
 import type { Form, ResponseRecord } from "@/lib/types";
@@ -69,10 +70,8 @@ export function ResponseTable({ form, onAction, refresh }: { form: Form; onActio
               : <>Share your form to collect responses or import existing answers. <button className="link" onClick={() => setImportOpen(true)}>Import CSV</button></>}
           </div>}
       </div>
-      <div className="response-pagination"><span className="muted" aria-live="polite">{loading || error ? null : total ? `Showing ${page * pageSize + 1}–${Math.min((page + 1) * pageSize, total)} of ${total} responses` : "No responses"}</span><div className="actions">
-        <label className="page-size">Rows per page <SelectBox label="Rows per page" value={String(pageSize)} onChange={value => { setPageSize(Number(value)); setPage(0); }} options={[{ value: "10", label: "10" }, { value: "25", label: "25" }, { value: "50", label: "50" }]} /></label>
-        <span className="page-indicator">Page {page + 1} of {Math.max(1, Math.ceil(total / pageSize))}</span>
-        <Button disabled={loading || !page} onClick={() => setPage(p => p - 1)}>Previous</Button><Button disabled={loading || (page + 1) * pageSize >= total} onClick={() => setPage(p => p + 1)}>Next</Button></div></div>
+      <TablePagination unit="responses" page={page} pageSize={pageSize} total={total}
+        loading={loading} error={error} onPage={setPage} onPageSize={setPageSize} />
     </div>
     {detail && <Modal title="Response details" onClose={() => setDetail(undefined)}>
       <div className="stack-sm response-detail">{(detail.fields || form.fields).map(f => <div key={f.id}><span className="field-label">{f.label}</span>{["image", "images"].includes(f.type) && detail.answers[f.id] ? <div className="image-thumbnails">{(Array.isArray(detail.answers[f.id]) ? detail.answers[f.id] as string[] : [String(detail.answers[f.id])]).map((src, i) => <a href={src} download={`image-${i + 1}`} key={i}><img src={src} alt={`${f.label} ${i + 1}`} /></a>)}</div> : <p>{displayAnswer(f, detail.answers[f.id])}</p>}</div>)}

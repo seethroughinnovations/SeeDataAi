@@ -44,35 +44,21 @@ function DocxPreview({
         renderFooters: true,
         useBase64URL: true,
       }))
-      .then(() => { if (active) setStatus(""); })
+      .then(() => {
+        if (!active) return;
+        // Scroll wide Word tables independently of the preview text.
+        for (const table of node.querySelectorAll("article > table")) {
+          const wrap = document.createElement("div");
+          wrap.className = "docx-table-scroll";
+          wrap.tabIndex = 0;
+          table.parentNode?.insertBefore(wrap, table);
+          wrap.appendChild(table);
+        }
+        setStatus("");
+      })
       .catch(err => { if (active) setError(err instanceof Error ? err.message : "Could not preview the Word report."); });
     return () => { active = false; };
   }, [preview]);
-
-  useEffect(() => {
-    const node = host.current;
-    if (!node || !preview || status) return;
-    const fit = () => {
-      const pages = [...node.querySelectorAll<HTMLElement>("section.docx-report")];
-      const wrapper = node.querySelector<HTMLElement>(".docx-report-wrapper");
-      if (!pages.length || !wrapper) return;
-      for (const page of pages) {
-        page.style.transform = "none";
-        page.style.marginBottom = "";
-      }
-      wrapper.style.minHeight = "";
-      const scale = Math.min(1, Math.max(0.45, (node.clientWidth - 12) / pages[0].offsetWidth));
-      for (const page of pages) {
-        page.style.transformOrigin = "top center";
-        page.style.transform = scale < 0.999 ? `scale(${scale})` : "none";
-        page.style.marginBottom = scale < 0.999 ? `${18 - page.offsetHeight * (1 - scale)}px` : "";
-      }
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [preview, status]);
 
   return <section className="docx-preview-shell">
     {error && <p className="error docx-preview-status" role="alert">{error}</p>}

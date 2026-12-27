@@ -4,7 +4,7 @@ import { ArrowLeft, Copy, ExternalLink, FileDown, FileSpreadsheet, Lock, Plus, S
 import type { DataSource, Form, Survey } from "@/lib/types";
 import { publicFormPath } from "@/lib/routing/routes";
 import type { WorkspaceTab as Tab } from "@/lib/routing/routes";
-import { AiBadge, Button } from "@/components/ui";
+import { AiBadge, AiIcon, Button } from "@/components/ui";
 
 export function SurveyHeader({
   hub,
@@ -131,7 +131,7 @@ export function SurveyHeader({
       <div className="section-head top-head"><div className="top-head-copy"><span className="pill">Form Workspace</span><h1 title={draft?.title || form?.title}>{draft?.title || form?.title}</h1><p className="muted" title={draft?.description || form?.description || undefined}>{draft?.description || form?.description || "\u00a0"}</p></div>
         {form && !draft && <div className="actions form-header-actions"><Button className="btn-copy" onClick={() => onShare(form)} title="Share form link"><Share2 size={15} /> Share</Button><Button className="btn-copy" onClick={() => onCopy(form)} title="Copy form link"><Copy size={15} /> Copy link</Button><a className="btn btn-copy" href={publicFormPath(form.surveyId, form.id)} target="_blank" rel="noreferrer" title="Open form in a new tab"><ExternalLink size={15} /> Open</a><Button className="btn-export" onClick={() => onPdf(form)}><FileDown size={15} /> PDF</Button></div>}</div>
       <nav className="tabs">
-        {([["responses", "Responses", false], ["builder", "Form Builder", true], ["report", "AI Report", true]] as const).map(([key, label, ai]) =>
+        {([["responses", "Responses", false], ["builder", "Form Builder", true], ["report", "Report", false]] as const).map(([key, label, ai]) =>
           <button key={key} className={tab === key ? "active" : ""} onClick={() => {if(tab!==key && canLeave()) onSetTab(key)}} disabled={!!draft && key !== "builder"}>{label}{ai && <AiBadge />}</button>)}
       </nav>
     </> : source ? <>
@@ -143,14 +143,18 @@ export function SurveyHeader({
           <li><button type="button" className="crumb-link" onClick={onOpenSurveys}>Surveys</button></li>
           <li aria-hidden="true" className="crumb-sep">/</li>
           <li><button type="button" className="crumb-link" disabled={busy} onClick={() => onSelectSurvey(surveyId, "data")}>{survey.name}</button></li>
-          <li aria-hidden="true" className="crumb-sep">/</li>
-          <li><span className="crumb-current" aria-current="page">{source.title}</span></li>
         </ol>
       </nav>
-      <div className="section-head top-head"><div className="top-head-copy"><span className="pill">Data table</span><h1 title={source.title}>{source.title}</h1><p className="muted" title={source.description || "Imported CSV data for this survey."}>{source.description || "Imported CSV data for this survey."}</p></div></div>
+      <div className="section-head top-head source-heading">
+        <div className="top-head-copy">
+          <h1 title={source.title}>{source.title}</h1>
+          {source.description && source.description !== "Imported from CSV." &&
+            <p className="muted" title={source.description}>{source.description}</p>}
+        </div>
+      </div>
       <nav className="tabs">
         <button className={tab !== "report" ? "active" : ""} onClick={() => { if (canLeave()) onSetTab("data"); }}><FileSpreadsheet size={16} /> Data</button>
-        <button className={tab === "report" ? "active" : ""} onClick={() => { if (canLeave()) onSetTab("report"); }}>AI Report <AiBadge /></button>
+        <button className={tab === "report" ? "active" : ""} onClick={() => { if (canLeave()) onSetTab("report"); }}><AiIcon size={16} /> Report</button>
       </nav>
     </> : <>
       <nav className="page-crumbs" aria-label="Breadcrumb">

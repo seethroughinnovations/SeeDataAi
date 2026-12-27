@@ -1,8 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChartColumn, Copy, FileDown, FileSpreadsheet, FolderPlus, Lock, Menu, Plus, Search, Share2, SquarePen, Table2, Trash2, Upload } from "lucide-react";
+import { ChartColumn, Copy, FileDown, FileSpreadsheet, FolderPlus, Lock, Menu, Plus, Search, Share2, SquarePen, Table2 } from "lucide-react";
 import { api } from "@/lib/api";
-import type { DataSource, Form, GeneralBrief, InferentialBrief, ReportType, Survey, Workspace } from "@/lib/types";
+import type { DataSource, Form, GeneralBrief, Survey, Workspace } from "@/lib/types";
 import { reportScopePrefix } from "@/lib/reports/keys";
 import { publicFormPath, publicFormUrl, parseWorkspacePath, workspacePath, type WorkspaceHub as Hub, type WorkspaceTab as Tab } from "@/lib/routing/routes";
 import { AiBadge, AiIcon, Button, IconBtn, toast } from "@/components/ui";
@@ -12,6 +12,7 @@ import { LinkTrackingDashboardView } from "@/components/analytics/link-tracking/
 import { DocumentsPage } from "@/components/documents/documents-page";
 import { LoginLoading, LoginPage } from "@/components/auth/login-page";
 import { Brand } from "./brand";
+import { DataCard } from "./data-card";
 import { Sidebar } from "./sidebar";
 import { SurveysHub } from "./surveys-hub";
 import { SurveyHeader } from "./survey-header";
@@ -247,13 +248,16 @@ export function WorkspaceApp() {
     try { await navigator.share({ title: f.title, url }); }
     catch (error) { if (error instanceof Error && error.name === "AbortError") return; throw error; }
   }
-  function generateReport(reportType: ReportType, inferentialBrief?: InferentialBrief, generalBrief?: GeneralBrief) {
+  async function generateReport(generalBrief: GeneralBrief) {
     if (!formId && !sourceId) return;
-    void run(async () => {
-      await api("ai/report", "POST", { surveyId, formId: formId || null, sourceId: sourceId || null, reportType, inferentialBrief, generalBrief });
+    setBusy(true);
+    try {
+      await api("ai/report", "POST", { surveyId, formId: formId || null, sourceId: sourceId || null, reportType: "general", generalBrief });
       await refresh();
-      toast("Report generated and saved. Switch types to preview others.");
-    });
+      toast("Statistical report saved to history.");
+    } finally {
+      setBusy(false);
+    }
   }
   async function importSurveyCsv(file: File) {
     if (!surveyId) throw new Error("Open a survey before importing a CSV.");
@@ -387,56 +391,46 @@ export function WorkspaceApp() {
             )
           )
           : tab === "report" && form ? <ReportView key={reportScopePrefix(form.id, surveyId)} reports={data.reports} scopePrefix={reportScopePrefix(form.id, surveyId)} count={data.counts[form.id] || 0} generate={generateReport} busy={busy} surveyId={surveyId} formId={form.id} />
-          : <div className="stack">
-            {!!(forms.length || sources.length) && <div className="section-head"><input className="form-search" type="search" aria-label="Search data" placeholder="Search forms and data" value={query} onChange={e=>setQuery(e.target.value)}/><div className="actions"><Button className="btn-export" onClick={() => { setImportMode("form"); setImportOpen(true); }}><Upload size={15} /> Import CSV</Button></div></div>}
-            {!!(forms.length || sources.length) && !forms.some(matches) && !sources.some(matches) && <p>No matching forms or data tables. <button className="link" onClick={()=>setQuery("")}>Clear search</button></p>}
-            {!!sources.filter(matches).length && <div className="cards-grid">{sources.filter(matches).map(item => {
-              const rowCount = data.sourceCounts?.[item.id] || 0;
-              return <article className="panel resource-card form-card" key={item.id}>
-              <div className="card-meta">
-                <span className="badge badge-data">Data</span>
-                <span className="badge badge-responses">{rowCount} {rowCount === 1 ? "row" : "rows"}</span>
-                <IconBtn className="card-icon-btn card-icon-danger" tip="Delete data table" onClick={() => askDelete("data-sources", item.id)}><Trash2 size={15} /></IconBtn>
+          : <section className="data-library" aria-label="Forms and data">
+            {forms.length || sources.length ? <>
+              <div className="data-toolbar">
+                <h2>Forms and data</h2>
+                <label className="page-search">
+                  <Search size={17} aria-hidden="true" />
+                  <input ref={searchBox} type="search" aria-label="Search data" aria-keyshortcuts="/"
+                    placeholder="Search forms and data" value={query} onChange={e => setQuery(e.target.value)} />
+                  {!query && <kbd>/</kbd>}
+                </label>
               </div>
-              <button className="card-title" onClick={() => selectSource(item)}>{item.title}</button>
-              <p className="muted card-desc">{item.description || "Imported CSV data."}</p>
-              <div className="card-footer">
-                <div className="card-primary-actions">
+              {!forms.some(matches) && !sources.some(matches) &&
+                <p role="status">No matching forms or data tables. <button className="link" onClick={() => setQuery("")}>Clear search</button></p>}
+              {sources.filter(matches).map(item => (
+                <DataCard key={item.id} kind="table" title={item.title} description={item.description || "Imported from CSV."}
+                  count={data.sourceCounts?.[item.id] || 0} onOpen={() => selectSource(item)}
+                  onDelete={() => askDelete("data-sources", item.id)}>
                   <Button variant="primary" onClick={() => selectSource(item)}><Table2 size={15} /> Open table</Button>
                   <a className="btn btn-export" href={`/api/data-sources/${item.id}/csv`}><FileDown size={15} /> Export</a>
-                </div>
-                <div className="card-icon-actions">
-                  <IconBtn className="card-icon-btn card-icon-ai" tip="AI report" onClick={() => { setFormId(""); setSourceId(item.id); setDraft(undefined); setTab("report"); }}><AiIcon size={15} /></IconBtn>
-                </div>
-              </div>
-            </article>;
-            })}</div>}
-            {forms.length ? <div className="cards-grid">{forms.filter(matches).map(f => {
-              const responseCount = data.counts[f.id] || 0;
-              return <article className="panel resource-card form-card" key={f.id}>
-              <div className="card-meta">
-                <span className="badge badge-forms">Form</span>
-                <span className="badge badge-responses">{responseCount} {responseCount === 1 ? "response" : "responses"}</span>
-                <IconBtn className="card-icon-btn card-icon-danger" tip="Delete form" onClick={() => askDelete("forms", f.id)}><Trash2 size={15} /></IconBtn>
-              </div>
-              <button className="card-title" onClick={() => selectForm(f)}>{f.title}</button>
-              <p className="muted card-desc">{f.description || "No description provided."}</p>
-              <div className="card-footer">
-                <div className="card-primary-actions">
+                  <Button onClick={() => { setFormId(""); setSourceId(item.id); setDraft(undefined); setTab("report"); }}>
+                    <AiIcon size={15} /> Report
+                  </Button>
+                </DataCard>
+              ))}
+              {forms.filter(matches).map(f => (
+                <DataCard key={f.id} kind="form" title={f.title} description={f.description}
+                  count={data.counts[f.id] || 0} onOpen={() => selectForm(f)} onDelete={() => askDelete("forms", f.id)}>
                   <Button variant="primary" onClick={() => selectForm(f)}><Table2 size={15} /> Responses</Button>
-                  <Button className="btn-edit" onClick={() => selectForm(f, "builder")}><SquarePen size={15} /> Edit</Button>
-                </div>
-                <div className="card-icon-actions">
-                  <IconBtn className="card-icon-btn card-icon-copy" tip="Copy link" onClick={() => void run(() => copy(f))}><Copy size={15} /></IconBtn>
-                  <IconBtn className="card-icon-btn card-icon-open" tip="Share form link" onClick={() => void run(() => share(f))}><Share2 size={15} /></IconBtn>
-                </div>
-              </div>
-            </article>;
-            })}</div> : !sources.length ? <div className="panel empty"><div className="empty-icon"><Plus size={24} /></div><h2>No data in this survey yet</h2>
-              <p className="muted">Create a form, or import a CSV as a form or a standalone data table.</p>
-              <div className="actions"><Button variant="primary" onClick={() => setTab("generate")}><Plus size={16} /> Create form <AiBadge /></Button><Button className="btn-export" onClick={() => { setImportMode("data"); setImportOpen(true); }}><Upload size={16} /> Import CSV</Button></div></div> : null}
-
-          </div>}
+                  <Button onClick={() => selectForm(f, "builder")}><SquarePen size={15} /> Edit</Button>
+                  <IconBtn tip="Copy link" onClick={() => void run(() => copy(f))}><Copy size={15} /></IconBtn>
+                  <IconBtn tip="Share form link" onClick={() => void run(() => share(f))}><Share2 size={15} /></IconBtn>
+                </DataCard>
+              ))}
+            </> : <div className="panel empty">
+              <div className="empty-icon"><FileSpreadsheet size={24} /></div>
+              <h2>No data in this survey yet</h2>
+              <p className="muted">Create a form or use Import CSV above to add a form or data table.</p>
+              <Button variant="primary" onClick={() => setTab("generate")}><Plus size={16} /> Create form <AiBadge /></Button>
+            </div>}
+          </section>}
       </div></main>}
     </div>
     <WorkspaceModals

@@ -29,8 +29,8 @@ async function download(report: Report) {
   }
 }
 
-export function ReportHistory({ latest, current, label, select }: {
-  latest: Report; current: Report; label: string; select: (report?: Report) => void;
+export function ReportHistory({ latest, current, label, select, unit }: {
+  latest: Report; current: Report; unit: "response" | "row"; label: string; select: (report?: Report) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<Entry[]>();
@@ -76,7 +76,7 @@ export function ReportHistory({ latest, current, label, select }: {
           return <div className="history-row" key={entry.id} data-selected={entry.id === current.id}>
             <button disabled={!!pending} onClick={() => void choose(entry, false)} aria-current={entry.id === current.id}>
               <strong>{date}</strong>
-              <small>{index === 0 ? "Latest · " : ""}{entry.responseCount} responses{entry.id === current.id && " · Viewing"}</small>
+              <small>{index === 0 ? "Latest · " : ""}{entry.responseCount} {unit}{entry.responseCount === 1 ? "" : "s"}{entry.id === current.id && " · Viewing"}</small>
             </button>
             <button disabled={!!pending} className="icon-btn" title="Download DOCX" aria-label={`Download DOCX from ${date}`} onClick={() => void choose(entry, true)}>
               {pending === entry.id ? <LoaderCircle className="spin" size={17}/> : <Download size={17}/>}
